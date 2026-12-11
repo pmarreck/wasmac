@@ -753,6 +753,10 @@ endforeach()
 add_library(mkvol STATIC mkvol/mkvol.h mkvol/mkvol_internal.h mkvol/mkvol.cpp)
 target_link_libraries(mkvol romlib)
 
+# Disks made from host files: executor-tool mkdisk and the browser front end.
+add_library(hostdisk STATIC file/hostdisk.h file/hostdisk.cpp)
+target_link_libraries(hostdisk romlib mkvol)
+
 if(TARGET executor-browser)
     # The page instantiates the runtime as an ES module factory and calls
     # main itself.  ASYNCIFY lets the single emulator thread give control

@@ -17,6 +17,7 @@
 #include <mman/mman.h>
 #include <rsys/executor.h>
 #include <file/file.h>
+#include <file/hostdisk.h>
 #include <hfs/hfs.h>
 #include <res/resource.h>
 
@@ -108,33 +109,6 @@ namespace
 
 namespace
 {
-    /* Must be a *stack* address: InitMemory() uses it to map the main
-     * thread's stack into guest memory (block 2 on 64-bit hosts), which is
-     * what lets ordinary host stack/temporary pointers be converted to
-     * guest pointers. */
-    void initExecutor(char *thingOnStack)
-    {
-        InitMemory(thingOnStack);
-        initialize_68k_emulator(nullptr, false, (uint32_t *)SYN68K_TO_US(0), 0);
-        traps::init(false);
-        InitLowMem();
-        EM_A5 = EM_A7 = ptr_to_longint(LM(MemTop) - 4);
-
-        /* Sets up the FCBs, mounts the host root as a LocalVolume, mounts
-         * anything in $MacVolumes, and locates the (built-in) System file. */
-        ROMlib_fileinit();
-
-        /* Minimal Resource Manager start-up.  We deliberately do *not* call
-         * InitResources(), which opens the boot volume's System file and
-         * exit()s if it is missing. */
-        LM(TopMapHndl) = nullptr;
-        LM(SysMapHndl) = nullptr;
-        LM(SysMap) = 0;
-        LM(CurMap) = 0;
-        ROMlib_setreserr(noErr);
-        SetResLoad(true);
-    }
-
     [[noreturn]] void die(const std::string &msg)
     {
         std::cerr << "executor-tool: " << msg << "\n";
@@ -681,9 +655,10 @@ int main(int argc, char **argv)
     for(; i < argc; i++)
         args.push_back(argv[i]);
 
+    /* Must be a *stack* address (see initForFileWork). */
     char thingOnStack;
     silenceOutput();
-    initExecutor(&thingOnStack);
+    initForFileWork(&thingOnStack);
 
     std::string failedVolume;
     for(const auto &v : volumesToMount)
