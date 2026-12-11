@@ -7,10 +7,10 @@ comes first.
 
 1. The full game as a touchscreen-worthy iPhone PWA, with full fidelity of
    sound and graphics.
-2. Then multiplayer, reusing the work in the sibling Air Hockey project (Peter
-   wrote "../ice_hockey"; the project on disk is `air_hockey`), or whichever
-   parts of it fit. It worked well there: pairing without a server (QR code
-   or copy-paste) and WebRTC between two browsers.
+2. Then multiplayer, reusing the work in the sibling Air Hockey project
+   (`air_hockey`), or whichever parts of it fit. It worked well there:
+   pairing without a server (QR code or copy-paste) and WebRTC between two
+   browsers.
 
 ## Design idea
 
