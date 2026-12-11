@@ -3,19 +3,30 @@
 // ~10 ms while it computes. In those gaps the page paints what changed and
 // delivers input. See docs/subsystems/browser-host.md.
 
-import { MAC_KEYS } from './keys.mjs';
+import { macKeyFor } from './keys.mjs';
+import { CURSOR_SIZE, cursorOrigin, cursorPixels, readCursor } from './cursor.mjs';
 import { createPointer } from './pointer.mjs';
 import { createKeyboard } from './keyboard.mjs';
 
 // The Mac's screen in points; a Macintosh Plus showed 512 x 342.
 export const SCREEN = { width: 512, height: 342 };
 
+// Executor's Preferences folder, where games keep their settings and high
+// scores. The runtime's file system lives in memory, so the page saves it
+// (readPreferences) and puts it back before the next start (`preferences`).
+const PREFERENCES = '/home/web_user/.executor/System Folder/Preferences';
+
 // A press must reach the emulator, and last, before its release does:
 // a quick tap otherwise ends before a program polling the button sees it.
 const MIN_PRESS_MS = 60;
 
 // `pointerMode` is 'direct' or 'trackpad' (web/pointer.mjs).
+// `captureMouse`: a click into the screen captures a mouse (Pointer Lock),
+// as desktop browsers want; the browser's Esc lets it go. `keyOptions()`
+// says which hardware key is the Mac's Command key ({host, command}, see
+// web/keys.mjs), asked at each key so a new choice applies at once.
 export async function startMac({ canvas, audio, disk, app = null, screen = SCREEN, depth = 1, pointerMode = 'direct',
+                                 captureMouse = false, preferences = [], keyOptions = () => ({}),
                                  onLog = () => {}, onExit = () => {} }) {
   const { default: createExecutor } = await import('./executor.mjs');
 
@@ -40,6 +51,7 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
       canvas.height = height;
       canvas.style.setProperty('--aspect', String(width / height));  // the page keeps its shape
       image = null;
+      cursor.drawnAt = null;  // the canvas starts over
       pointer?.resize(width, height);
     },
     wasmacYield(ms) {
@@ -79,8 +91,45 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
       }
       context.putImageData(image, 0, 0, left, top, right - left, bottom - top);
       Module._wasmac_frame_acknowledge();
+      cursor.damaged = true;
     }
+    paintCursor();
     requestAnimationFrame(paint);
+  }
+
+  // The Mac's cursor, drawn over the frame where the pointer is (the guest
+  // cursor is never in the framebuffer): the frame's pixels under it are put
+  // back before it moves. Runtimes without wasmac_cursor draw none.
+  const cursor = { serial: -1, image: null, invert: null, hotspot: [0, 0], visible: false, at: null,
+                   drawnAt: null, damaged: false };
+  function cursorImage(pixels) {
+    const surface = document.createElement('canvas');
+    surface.width = surface.height = CURSOR_SIZE;
+    surface.getContext('2d').putImageData(new ImageData(pixels, CURSOR_SIZE, CURSOR_SIZE), 0, 0);
+    return surface;
+  }
+  // The page draws the Mac's cursor, so the browser's stays off the screen.
+  canvas.classList.toggle('mac-cursor', Boolean(Module._wasmac_cursor));
+  function paintCursor() {
+    if (!Module._wasmac_cursor || !pointer) return;
+    const now = readCursor(Module.HEAPU8, Module._wasmac_cursor());
+    if (now.serial !== cursor.serial) {
+      const { paint, invert } = cursorPixels(now.data, now.mask);
+      Object.assign(cursor, { serial: now.serial, image: cursorImage(paint), invert: cursorImage(invert),
+                              hotspot: now.hotspot, visible: now.visible, damaged: true });
+    }
+    const at = cursorOrigin(pointer.position, cursor.hotspot);
+    if (!cursor.damaged && cursor.drawnAt?.[0] === at[0] && cursor.drawnAt?.[1] === at[1]) return;
+    if (cursor.drawnAt && image)
+      context.putImageData(image, 0, 0, cursor.drawnAt[0], cursor.drawnAt[1], CURSOR_SIZE, CURSOR_SIZE);
+    cursor.drawnAt = null;
+    cursor.damaged = false;
+    if (!cursor.visible) return;
+    context.drawImage(cursor.image, at[0], at[1]);
+    context.globalCompositeOperation = 'difference';
+    context.drawImage(cursor.invert, at[0], at[1]);
+    context.globalCompositeOperation = 'source-over';
+    cursor.drawnAt = at;
   }
   requestAnimationFrame(paint);
 
@@ -127,15 +176,36 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
     },
   });
 
+  // A captured mouse moves the Mac's pointer by its motion, scaled from the
+  // page's pixels to the Mac's as the screen is shown.
+  const captured = () => document.pointerLockElement === canvas;
+  const scale = () => canvas.width / canvas.getBoundingClientRect().width;
   canvas.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    canvas.setPointerCapture(event.pointerId);
     audio?.unlock();
+    if (event.pointerType === 'mouse' && captureMouse && canvas.requestPointerLock) {
+      if (captured()) pointer.press();
+      else {
+        // The first click captures the mouse and clicks nothing.
+        pointer.move(macPoint(event), 'mouse');
+        Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+      }
+      return;
+    }
+    canvas.setPointerCapture(event.pointerId);
     pointer.down(macPoint(event), event.pointerType);
   });
-  canvas.addEventListener('pointermove', (event) => pointer.move(macPoint(event), event.pointerType));
-  canvas.addEventListener('pointerup', (event) => pointer.up(macPoint(event)));
+  canvas.addEventListener('pointermove', (event) => {
+    if (captured()) pointer.by(event.movementX * scale(), event.movementY * scale());
+    else pointer.move(macPoint(event), event.pointerType);
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    if (captured()) pointer.release();
+    else pointer.up(macPoint(event));
+  });
   canvas.addEventListener('pointercancel', () => pointer.cancel());
+  // Letting go of the mouse lets go of its button too.
+  document.addEventListener('pointerlockchange', () => { if (!captured()) pointer.release(); });
 
   // Keys from every source go through one keyboard (web/keyboard.mjs); the
   // last few are kept, for tests and debugging.
@@ -147,8 +217,13 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
     nudge();
   });
   // A hardware keyboard, Bluetooth or built in.
+  // The Esc that lets go of a captured mouse is the browser's, not the
+  // Mac's: the next one reaches the game.
+  let letGoAt = -Infinity;
+  document.addEventListener('pointerlockchange', () => { if (!captured()) letGoAt = performance.now(); });
   const key = (down) => (event) => {
-    const code = MAC_KEYS[event.code];
+    if (event.code === 'Escape' && (captured() || performance.now() - letGoAt < 250)) return;
+    const code = macKeyFor(event, keyOptions());
     if (code === undefined) return;
     event.preventDefault();
     if (down) {
@@ -171,6 +246,11 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
   FS.mkdirTree('/home/web_user/.executor/Configuration');
   FS.writeFile('/home/web_user/.executor/Configuration/ExecutorDefault.ecf',
                'Options = {NoWarn32};\n');
+  for (const { path, bytes } of preferences) {
+    const full = `${PREFERENCES}/${path}`;
+    FS.mkdirTree(full.slice(0, full.lastIndexOf('/')));
+    FS.writeFile(full, new Uint8Array(bytes));
+  }
   const args = ['--size', `${screen.width}x${screen.height}`, '--bpp', String(depth)];
   // The program to run from the disk ("Folder:Application"); without it,
   // Executor runs the first one it finds.
@@ -186,10 +266,31 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
     Module,
     get yields() { return yields; },
     pointer,
+    // Lets go of a captured mouse, as when the screen is turned over.
+    releaseMouse() { if (captured()) document.exitPointerLock(); },
     keyboard,
     keys,
     // The disk as the emulator has it now, with whatever the game saved.
     readDisk: () => (disk ? FS.readFile(`/disks/${disk.name}`) : null),
+    // The Preferences folder's files, [{path, bytes}], paths inside it.
+    readPreferences() {
+      const found = [];
+      const walk = (dir, prefix) => {
+        let names;
+        try { names = FS.readdir(dir); } catch { return; }
+        for (const name of names) {
+          if (name === '.' || name === '..') continue;
+          const full = `${dir}/${name}`;
+          if (FS.isDir(FS.stat(full).mode)) walk(full, `${prefix}${name}/`);
+          else {
+            const data = FS.readFile(full);
+            found.push({ path: `${prefix}${name}`, bytes: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) });
+          }
+        }
+      };
+      walk(PREFERENCES, '');
+      return found;
+    },
     suspend: () => Module._wasmac_suspend(),
     resume: () => Module._wasmac_resume(),
     // Stops the Mac where it is (at its next yield) and silences it, until

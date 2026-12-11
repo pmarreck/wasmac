@@ -272,6 +272,11 @@ h2 { margin: 0; font-size: 1.05rem; font-weight: 650; }
 .option-label { font-weight: 600; }
 .option-hint, .note { color: var(--muted); font-size: .85rem; line-height: 1.35; }
 .note { margin: .1rem 0 0; }
+.choice.compact { grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+.choice.compact legend { grid-column: 1 / -1; }
+.choice.compact .note { grid-column: 1 / -1; }
+.choice.compact .option { padding: .5rem .65rem; gap: .5rem; }
+.choice.compact .option-label { font-weight: 550; font-variant-numeric: tabular-nums; }
 .option input, .toggle input { accent-color: var(--amber); width: 1.2rem; height: 1.2rem; margin: 0; flex: none; }
 
 dialog {
@@ -370,6 +375,22 @@ dialog h2 { margin-bottom: 1.25rem; font-size: 1.25rem; }
 }
 /* With the key pad on, the flip sits at the top of the pad's column. */
 .with-keypad .flip { right: auto; left: calc(var(--inset-left) + .6rem); }
+/* Full screen sits under the flip; hidden while the screen is turned over. */
+.fullscreen {
+  position: fixed;
+  top: calc(var(--inset-top) + .6rem + 2.75rem + .6rem);
+  right: calc(var(--inset-right) + .6rem);
+  background: rgb(34 44 58 / .7);
+  z-index: 3;
+}
+.with-keypad .fullscreen { right: auto; left: calc(var(--inset-left) + .6rem); }
+.paused .fullscreen { display: none; }
+/* The page draws the Mac's own cursor over the screen. */
+#screen.mac-cursor { cursor: none; }
+.saved-games { display: grid; gap: .5rem; justify-items: start; margin-top: 1.5rem; }
+.saved-games h3 { margin: 0; font-size: 1rem; }
+.about-input { display: grid; gap: .4rem; }
+.about-input h3 { margin: 0 0 .2rem; font-size: 1rem; }
 
 /* The on-screen key pad, at the left over the screen's margin. */
 .keypad {

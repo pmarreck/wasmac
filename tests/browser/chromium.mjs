@@ -70,7 +70,8 @@ export async function launchChromium({executable=process.env.CHROMIUM,flags=[],w
   // A page with touch, phone-sized unless `screen` says otherwise, running
   // `script` before each document. A `separate` page has a browser context
   // of its own, with its own storage and service worker, as another device.
-  async function page(script='',{width=390,height=844,mobile=true,separate=false}={}) {
+  // `touch: false` makes it a desktop browser's: a mouse, no touch screen.
+  async function page(script='',{width=390,height=844,mobile=true,separate=false,touch=true}={}) {
     const {browserContextId}=separate ? await send('Target.createBrowserContext') : {};
     const {targetId}=await send('Target.createTarget',{url:'about:blank',...(browserContextId?{browserContextId}:{})});
     const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
@@ -79,7 +80,7 @@ export async function launchChromium({executable=process.env.CHROMIUM,flags=[],w
     await cdp('Page.enable');
     await cdp('Network.enable');
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
-    await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    if (touch) await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
     if (script) await cdp('Page.addScriptToEvaluateOnNewDocument',{source:script});
     const evaluate=async expression=>{
       const reply=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});

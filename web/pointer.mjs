@@ -8,6 +8,9 @@
 //   pointer covers all of it, which games that map the pointer's whole range
 //   onto a paddle need on a phone.
 //
+// A mouse the page has captured (Pointer Lock) uses by(), press() and
+// release() instead: it moves the pointer by its own motion.
+//
 // Positions are in Mac screen pixels. The pointer reports what to do through
 // `send`: { move: [h, v] } and { button: 'down' | 'up', at: [h, v] }.
 
@@ -80,6 +83,21 @@ export function createPointer({ width, height, send, mode = 'direct', gain = 2, 
       // A tap: click where it landed.
       moveTo(point);
       send({ button: 'down', at: cursor });
+      send({ button: 'up', at: cursor });
+    },
+
+    // A captured mouse (Pointer Lock): it moves the pointer by its own
+    // motion, in Mac pixels, and its button presses where the pointer is.
+    by(dh, dv) {
+      moveTo([cursor[0] + dh, cursor[1] + dv]);
+    },
+    press() {
+      touch = { direct: true };
+      send({ button: 'down', at: cursor });
+    },
+    release() {
+      if (!touch) return;
+      touch = null;
       send({ button: 'up', at: cursor });
     },
 

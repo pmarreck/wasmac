@@ -205,21 +205,22 @@ try {
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...at(40, 9) });
   check(opened, 'a press on the menu bar opens a menu');
 
-  // 4b. Command-N from a hardware keyboard.
+  // 4b. Command-N from a hardware keyboard: on Linux, as here, Alt is the
+  // Mac's Command key unless the player picks another (web/keys.mjs).
   await new Promise((resolve) => setTimeout(resolve, 500));  // the menu closes
   const desk = await screen();
   const keyEvent = (type, code, key, vk, modifiers) =>
     page.cdp('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk, modifiers });
-  await keyEvent('keyDown', 'MetaLeft', 'Meta', 91, 4);
-  await keyEvent('keyDown', 'KeyN', 'n', 78, 4);
-  await keyEvent('keyUp', 'KeyN', 'n', 78, 4);
-  await keyEvent('keyUp', 'MetaLeft', 'Meta', 91, 0);
+  await keyEvent('keyDown', 'AltLeft', 'Alt', 18, 1);
+  await keyEvent('keyDown', 'KeyN', 'n', 78, 1);
+  await keyEvent('keyUp', 'KeyN', 'n', 78, 1);
+  await keyEvent('keyUp', 'AltLeft', 'Alt', 18, 0);
   const dialog = await until(screen, (s) => differs(desk, s, 120, 260), 'the New Folder dialog opens', 20000)
     .then(() => true, () => false);
   await capture('command-n.png');
   const sent = await page.evaluate(`JSON.stringify(wasmac.state.mac.keys.map((k) => (k.down ? '+' : '-') + k.code))`);
   check(dialog && sent === JSON.stringify(['+55', '+45', '-45', '-55']),
-        `Command-N from a keyboard opens the New Folder dialog: keys ${sent}`);
+        `Alt-N, Command-N on the Mac, opens the New Folder dialog: keys ${sent}`);
 
   // 4c. The on-screen key pad.
   const keyCenter = (name) => page.evaluate(`(() => {

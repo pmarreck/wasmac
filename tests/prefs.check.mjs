@@ -1,7 +1,7 @@
 // web/prefs.mjs: what a player sets, and the screen each disk plays on.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPrefs, screenFor, SCREENS } from '../web/prefs.mjs';
+import { createPrefs, screenFor, DEPTHS, SIZES } from '../web/prefs.mjs';
 
 function storage(initial = {}) {
   const items = new Map(Object.entries(initial));
@@ -21,35 +21,53 @@ test('touch and key pad default to trackpad and off, and keep what is set', () =
   assert.equal(prefs.touch, 'trackpad');
 });
 
-test('each disk keeps its own screen; others stay classic', () => {
+test('each disk keeps its own colors and screen size; others play black and white at 512 x 342', () => {
   const prefs = createPrefs(storage());
-  assert.equal(prefs.screenName('Game.dsk'), 'classic');
-  prefs.setScreen('Game.dsk', 'color');
-  assert.equal(prefs.screenName('Game.dsk'), 'color');
-  assert.equal(prefs.screenName('Other.dsk'), 'classic');
-  assert.throws(() => prefs.setScreen('Game.dsk', 'huge'));
+  assert.deepEqual(prefs.screen('Game.dsk'), { width: 512, height: 342, depth: 1 });
+  prefs.setDepth('Game.dsk', 8);
+  prefs.setSize('Game.dsk', '640x480');
+  assert.deepEqual(prefs.screen('Game.dsk'), { width: 640, height: 480, depth: 8 });
+  prefs.setDepth('Game.dsk', 16);
+  assert.equal(prefs.screen('Game.dsk').depth, 16);
+  assert.deepEqual(prefs.screen('Other.dsk'), { width: 512, height: 342, depth: 1 });
+  assert.throws(() => prefs.setDepth('Game.dsk', 32));
+  assert.throws(() => prefs.setSize('Game.dsk', '100x100'));
   prefs.forget('Game.dsk');
-  assert.equal(prefs.screenName('Game.dsk'), 'classic');
+  assert.deepEqual(prefs.screen('Game.dsk'), { width: 512, height: 342, depth: 1 });
+});
+
+test('the colors and sizes offered are the 68K Mac\'s', () => {
+  assert.deepEqual(DEPTHS.map((d) => d.depth), [1, 4, 8, 16]);
+  assert.deepEqual(SIZES.map((s) => s.size), ['512x342', '640x480', '800x600', '1024x768']);
+});
+
+test('a screen chosen before (classic or color) carries over', () => {
+  const prefs = createPrefs(storage({ 'wasmac.screens': '{"Old.dsk":"color","Plain.dsk":"classic"}' }));
+  assert.deepEqual(prefs.screen('Old.dsk'), { width: 640, height: 480, depth: 8 });
+  assert.deepEqual(prefs.screen('Plain.dsk'), { width: 512, height: 342, depth: 1 });
+  prefs.setDepth('Old.dsk', 4);
+  assert.deepEqual(prefs.screen('Old.dsk'), { width: 640, height: 480, depth: 4 }, 'and changes from there');
 });
 
 test('damaged or missing storage reads as the defaults', () => {
   const prefs = createPrefs(storage({ 'wasmac.screens': '{not json', 'wasmac.touch': '7' }));
-  assert.equal(prefs.screenName('Game.dsk'), 'classic');
+  assert.deepEqual(prefs.screen('Game.dsk'), { width: 512, height: 342, depth: 1 });
   assert.equal(prefs.touch, 'trackpad');
   const broken = createPrefs({ getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } });
-  assert.equal(broken.screenName('x'), 'classic');
+  assert.equal(broken.screen('x').depth, 1);
   broken.keypad = true;  // no throw
-  assert.equal(createPrefs(storage({ 'wasmac.screens': '{"x":"toString"}' })).screenName('x'), 'classic');
+  assert.equal(createPrefs(storage({ 'wasmac.screens': '{"x":{"depth":3,"size":"9x9"}}' })).screen('x').depth, 1);
+  assert.equal(createPrefs(storage({ 'wasmac.screens': '{"x":"toString"}' })).screen('x').width, 512);
 });
 
 test('screenFor: the disk\'s screen, unless the address names a usable one', () => {
   const prefs = createPrefs(storage());
-  prefs.setScreen('Color.dsk', 'color');
+  prefs.setDepth('Color.dsk', 8);
+  prefs.setSize('Color.dsk', '640x480');
   assert.deepEqual(screenFor(prefs, 'Plain.dsk'), { screen: { width: 512, height: 342 }, depth: 1 });
   assert.deepEqual(screenFor(prefs, 'Color.dsk'), { screen: { width: 640, height: 480 }, depth: 8 });
-  assert.deepEqual(screenFor(prefs, 'Plain.dsk', '?screen=800x600&depth=4'), { screen: { width: 800, height: 600 }, depth: 4 });
+  assert.deepEqual(screenFor(prefs, 'Plain.dsk', '?screen=800x600&depth=16'), { screen: { width: 800, height: 600 }, depth: 16 });
   assert.deepEqual(screenFor(prefs, 'Color.dsk', '?screen=100x100&depth=3'), { screen: { width: 640, height: 480 }, depth: 8 });
-  assert.equal(SCREENS.classic.depth, 1);
 });
 
 test('each disk remembers the program chosen on it, among those it holds', () => {
@@ -60,10 +78,20 @@ test('each disk remembers the program chosen on it, among those it holds', () =>
   assert.equal(prefs.program('Game.dsk', apps), 'Game:Play');
   assert.equal(prefs.program('Game.dsk', [{ path: 'Other' }]), null, 'a choice the disk no longer holds');
   assert.equal(prefs.program('Other.dsk', apps), null);
-  prefs.setScreen('Game.dsk', 'color');
+  prefs.setDepth('Game.dsk', 8);
   prefs.forget('Game.dsk');
   assert.equal(prefs.program('Game.dsk', apps), null, 'forgotten with the disk');
-  assert.equal(prefs.screenName('Game.dsk'), 'classic');
+  assert.equal(prefs.screen('Game.dsk').depth, 1);
   assert.equal(createPrefs(storage({ 'wasmac.programs': '[1,2]' })).program('0', [{ path: 2 }]), null,
                'a damaged store reads as nothing chosen');
+});
+
+test('the Command key starts as the host\'s and keeps what is chosen', () => {
+  const s = storage();
+  assert.equal(createPrefs(s, { commandKey: 'alt' }).commandKey, 'alt');
+  const prefs = createPrefs(s, { commandKey: 'alt' });
+  prefs.commandKey = 'control';
+  assert.equal(createPrefs(s, { commandKey: 'alt' }).commandKey, 'control');
+  assert.throws(() => { prefs.commandKey = 'shift'; });
+  assert.equal(createPrefs(storage({ 'wasmac.command': 'nonsense' }), { commandKey: 'meta' }).commandKey, 'meta');
 });

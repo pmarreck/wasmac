@@ -2,7 +2,7 @@
 // Settings dialog and disk options, and the back of the screen during play.
 // Every control writes through to `prefs` (web/prefs.mjs) at once.
 
-import { SCREENS } from './prefs.mjs';
+import { DEPTHS, SIZES } from './prefs.mjs';
 
 let unique = 0;
 
@@ -14,8 +14,10 @@ const element = (tag, className, text) => {
 };
 
 // A group of choices, one of which is on: [{value, label, hint}].
-function choice({ legend, options, value, note, change }) {
-  const group = element('fieldset', 'choice');
+// A choice of one option: cards with hints, or with `compact` a row of
+// short labels.
+function choice({ legend, options, value, note, change, compact = false }) {
+  const group = element('fieldset', compact ? 'choice compact' : 'choice');
   group.append(element('legend', '', legend));
   const name = `choice-${++unique}`;
   for (const option of options) {
@@ -53,7 +55,39 @@ function toggle({ label, hint, checked, change }) {
 
 // How touches drive the pointer, and the key pad. `on(name, value)` hears
 // each change ('touch', 'keypad').
-export function renderDeviceSettings(container, prefs, on = () => {}) {
+// How this device plays. A touch screen chooses how a finger drives the
+// pointer and whether the key pad shows; a desktop browser has a mouse and
+// a keyboard, and only learns how they work here.
+export function renderDeviceSettings(container, prefs, on = () => {}, { touch = true, host = 'linux' } = {}) {
+  if (!touch) {
+    const metaName = host === 'mac' ? 'Command' : host === 'windows' ? 'Windows key' : 'Super (Windows) key';
+    const name = { control: 'Control', alt: host === 'mac' ? 'Option' : 'Alt', meta: metaName };
+    const others = { control: ['alt', 'meta'], alt: ['control', 'meta'], meta: ['alt', 'control'] };
+    const fillIns = () => {
+      const [option, control] = others[prefs.commandKey];
+      const controlLine = host === 'mac' && control === 'meta' ? '' : ` and ${name[control]} its Control`;
+      return `${name[option]} is the Mac's Option key${controlLine}.`;
+    };
+    const roles = element('p', 'note', fillIns());
+    const group = element('div', 'about-input');
+    group.append(
+      choice({
+        legend: 'The Mac\'s Command key',
+        compact: true,
+        value: prefs.commandKey,
+        options: ['control', 'alt', 'meta'].map((key) => ({ value: key, label: name[key] })),
+        note: host === 'mac'
+          ? 'Command keeps the browser\'s own shortcuts unless you give it to the Mac.'
+          : 'Browsers keep some Control shortcuts (Control-W closes the tab), and many desktops keep the Super key.',
+        change: (key) => { prefs.commandKey = key; roles.textContent = fillIns(); on('commandKey', key); },
+      }),
+      roles,
+      element('p', 'note', 'Click into the screen to give the mouse to the Mac; Esc gives it back.'),
+      element('p', 'note', 'Shift-Return switches full screen on and off.'),
+    );
+    container.replaceChildren(group);
+    return;
+  }
   container.replaceChildren(
     choice({
       legend: 'Touch',
@@ -93,15 +127,21 @@ export function renderProgramChoice(container, prefs, disk, applications, { note
 }
 
 export function renderScreenChoice(container, prefs, disk, { note, on = () => {} } = {}) {
-  container.replaceChildren(choice({
-    legend: 'Screen',
-    value: prefs.screenName(disk),
-    options: Object.entries(SCREENS).map(([value, screen]) => ({
-      value,
-      label: value === 'classic' ? 'Classic' : 'Color',
-      hint: screen.label,
-    })),
-    note,
-    change: (name) => { prefs.setScreen(disk, name); on('screen', name); },
-  }));
+  const { width, height, depth } = prefs.screen(disk);
+  container.replaceChildren(
+    choice({
+      legend: 'Colors',
+      value: depth,
+      options: DEPTHS.map((d) => ({ value: d.depth, label: d.label, hint: d.hint })),
+      change: (chosen) => { prefs.setDepth(disk, chosen); on('depth', chosen); },
+    }),
+    choice({
+      legend: 'Screen size',
+      compact: true,
+      value: `${width}x${height}`,
+      options: SIZES.map((s) => ({ value: s.size, label: s.label })),
+      note,
+      change: (chosen) => { prefs.setSize(disk, chosen); on('size', chosen); },
+    }),
+  );
 }

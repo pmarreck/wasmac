@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <chrono>
 
@@ -93,6 +94,26 @@ bool BrowserVideoDriver::setMode(int width, int height, int bpp, bool grayscale_
     return true;
 }
 
+void BrowserVideoDriver::setCursor(char *cursor_data, uint16_t cursor_mask[16],
+                                   int hotspot_x, int hotspot_y)
+{
+    /* Both arrive in the Mac's byte order, rows of two bytes. */
+    std::memcpy(cursor_.data, cursor_data, sizeof cursor_.data);
+    std::memcpy(cursor_.mask, cursor_mask, sizeof cursor_.mask);
+    cursor_.hotspotX = hotspot_x;
+    cursor_.hotspotY = hotspot_y;
+    cursor_.serial++;
+}
+
+void BrowserVideoDriver::setCursorVisible(bool show_p)
+{
+    if(cursor_.visible != int32_t(show_p))
+    {
+        cursor_.visible = show_p;
+        cursor_.serial++;
+    }
+}
+
 void BrowserVideoDriver::present()
 {
     DirtyRects::Rects rects;
@@ -167,6 +188,12 @@ EMSCRIPTEN_KEEPALIVE const BrowserVideoDriver::Frame *wasmac_frame()
 {
     static const BrowserVideoDriver::Frame none = {};
     return instance ? &instance->frame() : &none;
+}
+
+EMSCRIPTEN_KEEPALIVE const BrowserVideoDriver::Cursor *wasmac_cursor()
+{
+    static const BrowserVideoDriver::Cursor none = { 0, 0, 0, 0, {}, {} };
+    return instance ? &instance->cursor() : &none;
 }
 
 EMSCRIPTEN_KEEPALIVE void wasmac_frame_acknowledge()

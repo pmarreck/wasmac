@@ -347,7 +347,11 @@
         # tailnet service.
         browserTestSource = pkgs.lib.fileset.toSource {
           root = ./.;
-          fileset = pkgs.lib.fileset.unions [ ./tests/browser ./scripts/static-server.mjs ];
+          fileset = pkgs.lib.fileset.unions [
+            ./tests/browser ./scripts/static-server.mjs
+            # The desktop test makes a backup with the page's own module.
+            ./web/backup.mjs ./web/archive.mjs ./web/appledouble.mjs ./web/library.mjs
+          ];
         };
 
         # Serves a built site (WASMAC_HOST, WASMAC_PORT).
@@ -506,6 +510,26 @@
             cp result.txt "$out/"
           '';
 
+          # The page as a desktop browser has it (a mouse, no touch screen):
+          # the Command key setting, a 16-bit 640 x 480 screen with the Mac's
+          # cursor drawn, mouse capture and Esc, the Windows key as Command,
+          # Shift-Return full screen, the Preferences folder kept across a
+          # reload, and a backup exported and restored.
+          browser-desktop = pkgs.runCommand "wasmac-browser-desktop" {
+            nativeBuildInputs = [ pkgs.nodejs ];
+            CHROMIUM = pkgs.lib.getExe pkgs.chromium;
+            FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+          } ''
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME"
+            status=0
+            node ${browserTestSource}/tests/browser/desktop.mjs ${site} ${testDisk}/wasmac-test.dsk \
+              "$out" > result.txt || status=$?
+            cat result.txt
+            [ "$status" = 0 ] || exit "$status"
+            cp result.txt "$out/"
+          '';
+
           # The page's modules and the static server, under Node: the
           # pointer modes (web/pointer.mjs), which files are disks and the
           # volume each yields (web/library.mjs), the disks found inside
@@ -529,6 +553,9 @@
                 ./tests/appledouble.check.mjs ./web/appledouble.mjs
                 ./tests/diskbuild.check.mjs ./web/diskbuild.mjs
                 ./tests/volume.check.mjs ./web/volume.mjs
+                ./tests/keys.check.mjs ./web/keys.mjs
+                ./tests/cursor.check.mjs ./web/cursor.mjs
+                ./tests/backup.check.mjs ./web/backup.mjs
               ];
             };
           in pkgs.runCommand "wasmac-page-units" {
@@ -542,7 +569,8 @@
               ${src}/tests/library.check.mjs ${src}/tests/check-public-site.check.mjs \
               ${src}/tests/archive.check.mjs ${src}/tests/keyboard.check.mjs \
               ${src}/tests/prefs.check.mjs ${src}/tests/appledouble.check.mjs \
-              ${src}/tests/diskbuild.check.mjs ${src}/tests/volume.check.mjs
+              ${src}/tests/diskbuild.check.mjs ${src}/tests/volume.check.mjs \
+              ${src}/tests/keys.check.mjs ${src}/tests/cursor.check.mjs ${src}/tests/backup.check.mjs
             touch "$out"
           '';
 

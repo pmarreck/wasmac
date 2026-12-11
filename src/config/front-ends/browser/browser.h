@@ -46,9 +46,30 @@ public:
     const Frame &frame() const { return frame_; }
     void acknowledgeFrame();
 
+    /* The Mac's cursor, which the page draws over the screen (the guest
+     * cursor is never part of the framebuffer): 16 x 16 pixels, one bit
+     * each, rows of two bytes, most significant bit leftmost, as the Mac
+     * keeps them. data 1 + mask 1 is black, data 0 + mask 1 white, data 0 +
+     * mask 0 transparent, data 1 + mask 0 inverts. `serial` increases with
+     * every change, `visible` follows ShowCursor and HideCursor. */
+    struct Cursor
+    {
+        uint32_t serial;
+        int32_t visible;
+        int32_t hotspotX, hotspotY;
+        uint8_t data[32];
+        uint8_t mask[32];
+    };
+    const Cursor &cursor() const { return cursor_; }
+
+    void setCursor(char *cursor_data, uint16_t cursor_mask[16],
+                   int hotspot_x, int hotspot_y) override;
+    void setCursorVisible(bool show_p) override;
+
 private:
     void requestUpdate() override {}
 
     std::vector<uint32_t> rgba_;
     Frame frame_ = {};
+    Cursor cursor_ = { 0, 1, 0, 0, {}, {} };
 };

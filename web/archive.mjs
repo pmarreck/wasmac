@@ -60,12 +60,34 @@ function zipEnd(view) {
 // companions Mac zips carry (__MACOSX/Folder/._Name, or ._Name beside the
 // file) give their files' Finder information and resource forks.
 function zipEntries(bytes) {
+  const entries = [], companions = new Map();
+  for (const { name, bytes: read } of listZip(bytes)) {
+    const base = baseName(name);
+    if (base.startsWith('._')) {
+      const folder = name.replace(/^__MACOSX\//, '').slice(0, -base.length);
+      companions.set(folder + base.slice(2), read);
+      continue;
+    }
+    if (name.startsWith('__MACOSX/')) continue;
+    entries.push({ name, bytes: read });
+  }
+  for (const entry of entries) {
+    const companion = companions.get(entry.name);
+    if (companion) entry.mac = async () => parseAppleDouble(await companion());
+  }
+  return entries;
+}
+
+// Every file in a zip (`bytes`, an ArrayBuffer), in directory order:
+// [{name, bytes}], where bytes() reads the entry (an ArrayBuffer), checking
+// it. Folders are left out.
+export function listZip(bytes) {
   const view = new DataView(bytes);
   const end = zipEnd(view);
   if (end < 0) throw new Error('This zip file is damaged: it has no directory.');
   const count = view.getUint16(end + 10, true);
   let at = view.getUint32(end + 16, true);
-  const entries = [], companions = new Map();
+  const entries = [];
   for (let i = 0; i < count; i++) {
     if (at + 46 > bytes.byteLength || view.getUint32(at, true) !== ZIP_CENTRAL)
       throw new Error('This zip file is damaged: its directory is cut short.');
@@ -80,19 +102,7 @@ function zipEntries(bytes) {
     const name = new TextDecoder().decode(new Uint8Array(bytes, at + 46, nameLength));
     at += 46 + nameLength + extra;
     if (name.endsWith('/')) continue;
-    const read = () => zipEntryBytes(bytes, view, { name, flags, method, crc, packed, size, local });
-    const base = baseName(name);
-    if (base.startsWith('._')) {
-      const folder = name.replace(/^__MACOSX\//, '').slice(0, -base.length);
-      companions.set(folder + base.slice(2), read);
-      continue;
-    }
-    if (name.startsWith('__MACOSX/')) continue;
-    entries.push({ name, bytes: read });
-  }
-  for (const entry of entries) {
-    const companion = companions.get(entry.name);
-    if (companion) entry.mac = async () => parseAppleDouble(await companion());
+    entries.push({ name, bytes: () => zipEntryBytes(bytes, view, { name, flags, method, crc, packed, size, local }) });
   }
   return entries;
 }
@@ -122,7 +132,8 @@ async function zipEntryBytes(bytes, view, e) {
 }
 
 let crcTable = null;
-function crc32(bytes) {
+// The CRC-32 a zip keeps of each entry, of `bytes` (a Uint8Array).
+export function crc32(bytes) {
   crcTable ??= Uint32Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;

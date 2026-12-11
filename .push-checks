@@ -3,6 +3,7 @@
 checks.x86_64-linux.native-tests
 checks.x86_64-linux.browser-smoke
 checks.x86_64-linux.browser-page
+checks.x86_64-linux.browser-desktop
 checks.x86_64-linux.serve-tailnet
 checks.x86_64-linux.page-units
 checks.x86_64-linux.workflows

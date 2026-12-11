@@ -3,10 +3,12 @@
 
 import { startMac } from './host.mjs';
 import { MacAudio } from './audio.mjs';
-import { deleteDisk, freeName, identifyDisk, listDisks, loadDisk, saveDisk } from './library.mjs';
+import { deleteDisk, freeName, identifyDisk, listDisks, loadDisk, loadState, saveDisk, saveState } from './library.mjs';
+import { makeBackup, readBackup } from './backup.mjs';
 import { findContents } from './archive.mjs';
 import { buildDisk, diskNameFor } from './diskbuild.mjs';
 import { createKeypad } from './keypad.mjs';
+import { defaultCommandKey, hostKind, isFullscreenKey } from './keys.mjs';
 import { createPrefs, screenFor } from './prefs.mjs';
 import { diskTile, floppy, labelName, offeredTile } from './shelf.mjs';
 import { programPlace, renderDeviceSettings, renderProgramChoice, renderScreenChoice } from './settings-ui.mjs';
@@ -19,7 +21,9 @@ const file = $('file'), status = $('status');
 const stage = $('stage'), card = $('card'), back = $('back'), flip = $('flip');
 const canvas = $('screen');
 
-const prefs = createPrefs(localStorage);
+// The host decides which key starts as the Mac's Command key (web/keys.mjs).
+const host = hostKind(navigator);
+const prefs = createPrefs(localStorage, { commandKey: defaultCommandKey(navigator) });
 const audio = new MacAudio();
 const state = { phase: 'library', disk: null, mac: null, keypad: null, log: [] };
 // For tests and debugging.
@@ -99,6 +103,8 @@ file.addEventListener('change', async () => {
 // disk named like one already here gets a new name rather than replacing
 // it, so the games saved on the one here survive.
 async function addDisk(name, bytes) {
+  const backup = await readBackup(bytes);
+  if (backup) return restoreBackup(name, backup);
   let disks, files;
   try {
     ({ disks, files } = await findContents(name, bytes));
@@ -123,6 +129,54 @@ async function addDisk(name, bytes) {
   showShelf();
 }
 
+// ---- Saved games -----------------------------------------------------------
+// Games save onto their own disks, which stay in this browser, and some into
+// Executor's Preferences folder, which the page keeps here too. A backup zip
+// holds all of it, and the page's settings; adding one brings it back.
+
+function download(name, bytes, type = 'application/octet-stream') {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+const SETTINGS_PREFIX = 'wasmac.';
+function pageSettings() {
+  const settings = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key.startsWith(SETTINGS_PREFIX)) settings[key] = localStorage.getItem(key);
+    }
+  } catch { /* private mode */ }
+  return settings;
+}
+
+async function exportEverything() {
+  const disks = [];
+  for (const { name } of await listDisks()) disks.push({ name, bytes: await loadDisk(name) });
+  const backup = makeBackup({ disks, preferences: (await loadState('preferences')) ?? [], settings: pageSettings() });
+  download(`wasmac-backup-${new Date().toISOString().slice(0, 10)}.zip`, backup, 'application/zip');
+  say(`Exported ${disks.length} ${disks.length === 1 ? 'disk' : 'disks'} and the saved preferences.`);
+}
+
+async function restoreBackup(name, backup) {
+  const count = `${backup.disks.length} ${backup.disks.length === 1 ? 'disk' : 'disks'}`;
+  if (!confirm(`Restore ${name}? Its ${count} replace any with the same names on this device, `
+               + 'and its saved preferences and settings replace these.')) return;
+  for (const disk of backup.disks) await saveDisk(disk.name, disk.bytes);
+  await saveState('preferences', backup.preferences);
+  try {
+    for (const [key, value] of Object.entries(backup.settings))
+      if (key.startsWith(SETTINGS_PREFIX) && typeof value === 'string') localStorage.setItem(key, value);
+  } catch { /* private mode */ }
+  say(`Restored ${count} and the saved preferences from ${name}.`);
+  showShelf();
+}
+
 // A disk made of an archive's files, by Executor in a runtime of its own.
 async function diskOfFiles(name, files) {
   const diskName = diskNameFor(name, files);
@@ -136,7 +190,7 @@ async function diskOfFiles(name, files) {
 
 // The library's Settings dialog: how this device plays.
 $('open-settings').addEventListener('click', () => {
-  renderDeviceSettings($('dialog-device'), prefs);
+  renderDeviceSettings($('dialog-device'), prefs, undefined, { touch: touchDevice, host });
   $('settings-dialog').showModal();
 });
 
@@ -152,7 +206,7 @@ async function showDiskOptions(name) {
   if (apps.length > 1)
     renderProgramChoice($('disk-program'), prefs, name, apps, { note: 'The one that runs when you play this disk.' });
   renderScreenChoice($('disk-screen'), prefs, name, {
-    note: 'Classic suits games for the first Macintoshes; Color suits games made for the Macintosh II.',
+    note: 'Black and white at 512 × 342 suits games for the first Macintoshes; color games made for the Macintosh II want 256 colors at 640 × 480.',
   });
   $('disk-dialog').showModal();
 }
@@ -183,6 +237,11 @@ function chooseProgram(apps) {
     dialog.showModal();
   });
 }
+$('export-disk').addEventListener('click', async () => {
+  const bytes = optionsFor && await loadDisk(optionsFor);
+  if (bytes) download(optionsFor, bytes);
+});
+$('export-everything').addEventListener('click', () => exportEverything().catch((error) => say(error.message)));
 $('remove-disk').addEventListener('click', async () => {
   const name = optionsFor;
   if (!name || !confirm(`Remove ${name} from this device? Games saved on it go too.`)) return;
@@ -195,11 +254,17 @@ $('remove-disk').addEventListener('click', async () => {
 
 // ---- Playing -------------------------------------------------------------
 
+// A touch screen (a phone or tablet) is the main way to point, or a mouse
+// is: desktop browsers get plain mouse play, captured by a click, and no
+// key pad or touch settings.
+const touchDevice = matchMedia('(pointer: coarse)').matches;
+
 // The key pad gets a column of its own at the left; the screen centers in
 // the rest, so no key covers the game.
 function showKeypad(shown) {
   state.keypad?.remove();
-  state.keypad = shown && state.mac ? createKeypad({ parent: stage, keyboard: state.mac.keyboard }) : null;
+  state.keypad = shown && touchDevice && state.mac
+    ? createKeypad({ parent: stage, keyboard: state.mac.keyboard }) : null;
   stage.classList.toggle('with-keypad', !!state.keypad);
 }
 
@@ -219,8 +284,10 @@ async function play(name) {
   stage.hidden = false;
   state.phase = 'playing';
   state.disk = name;
+  const preferences = (await loadState('preferences')) ?? [];
   state.mac = await startMac({
-    canvas, audio, disk: { name, bytes }, app, pointerMode: prefs.touch,
+    canvas, audio, disk: { name, bytes }, app, pointerMode: prefs.touch, captureMouse: !touchDevice, preferences,
+    keyOptions: () => ({ host, command: prefs.commandKey }),
     ...screenFor(prefs, name, location.search),
     onLog: (line) => { state.log.push(line); if (state.log.length > 200) state.log.shift(); },
     onExit: () => { state.phase = 'exited'; keep().finally(() => location.reload()); },
@@ -234,12 +301,13 @@ function pause() {
   state.phase = 'paused';
   state.mac.pause();
   state.mac.keyboard.releaseAll();
+  state.mac.releaseMouse();
   keep();
   $('back-disk').textContent = labelName(state.disk);
   renderDeviceSettings($('back-device'), prefs, (setting, value) => {
     if (setting === 'touch') state.mac.pointer.mode = value;
     if (setting === 'keypad') showKeypad(value);
-  });
+  }, { touch: touchDevice, host });
   renderScreenChoice($('back-screen'), prefs, state.disk, { note: 'A new screen applies the next time this disk plays.' });
   stage.classList.add('paused');
   card.classList.add('flipped');
@@ -266,12 +334,45 @@ $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => keep().finally(() => location.reload()));
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && state.phase === 'paused') resume();
+  if (isFullscreenKey(event)) {
+    event.preventDefault();
+    toggleFullscreen();
+  }
 });
+
+// Full screen: the whole page, so the settings and dialogs come along.
+// Safari on an iPhone has none for a page; the button stays hidden there.
+const fullscreenElement = () => document.fullscreenElement ?? document.webkitFullscreenElement ?? null;
+const canFullscreen = Boolean(document.documentElement.requestFullscreen ?? document.documentElement.webkitRequestFullscreen);
+function toggleFullscreen() {
+  const page = document.documentElement;
+  const request = fullscreenElement()
+    ? (document.exitFullscreen ?? document.webkitExitFullscreen)?.call(document)
+    : (page.requestFullscreen ?? page.webkitRequestFullscreen)?.call(page);
+  Promise.resolve(request)
+    // In full screen, Chrome and Edge let a page have the keys the browser
+    // and desktop otherwise keep (Control-W, the Super key's shortcuts);
+    // others have no Keyboard Lock and keep them.
+    .then(() => { if (fullscreenElement()) navigator.keyboard?.lock?.().catch(() => {}); })
+    .catch(() => say('This browser would not switch to full screen.'));
+}
+for (const id of ['fullscreen', 'back-fullscreen']) {
+  $(id).hidden = !canFullscreen;
+  $(id).addEventListener('click', toggleFullscreen);
+}
+const showFullscreen = () => {
+  const on = Boolean(fullscreenElement());
+  $('fullscreen').setAttribute('aria-pressed', String(on));
+  $('back-fullscreen').textContent = on ? 'Leave full screen' : 'Full screen';
+};
+document.addEventListener('fullscreenchange', showFullscreen);
+document.addEventListener('webkitfullscreenchange', showFullscreen);
 
 // Keep what the game wrote to its disk (saved games, high scores).
 async function keep() {
   const bytes = state.mac?.readDisk();
   if (bytes && state.disk) await saveDisk(state.disk, bytes.slice().buffer);
+  if (state.mac) await saveState('preferences', state.mac.readPreferences());
 }
 document.addEventListener('visibilitychange', () => {
   if (state.phase !== 'playing' && state.phase !== 'paused') return;

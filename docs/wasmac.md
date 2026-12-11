@@ -59,36 +59,53 @@ from that build.
 
 Each disk on the shelf is drawn as a floppy with a typed label; "Add a disk"
 is the blank one, and disks a server offers wait in their sleeves under "On
-this server". A floppy's options button chooses its screen: Classic (512 x
-342, black and white, as games for the first Macintoshes expect) or Color
-(640 x 480 with 256 colors, for games made for the Macintosh II), and
-removes it from the device. The address can still ask for any screen, as
-`?screen=800x600&depth=8` does (sizes from 512 x 342 to 1600 x 1200; depths
-1, 2, 4 and 8 bits).
+this server". A floppy's options choose its colors, the 68K Mac's (black and
+white, 16 colors, 256 colors or thousands), and its screen size (512 x 342,
+as the first Macintoshes had, 640 x 480, 800 x 600 or 1024 x 768); black and
+white at 512 x 342 until chosen, and color games of the Macintosh II era
+want 256 colors at 640 x 480. The options also export the disk, with the
+games saved on it, and remove it from the device. The address can still ask
+for any screen, as `?screen=800x600&depth=8` does (sizes from 512 x 342 to
+1600 x 1200; depths 1, 2, 4, 8 and 16 bits). There is no PowerPC: Executor
+runs a fat program's 68K code and refuses a PowerPC-only one.
 
 While a game plays, the button in the corner turns the screen over: the
 game stops (its sound too) and the back shows the settings and a way back to
 your disks; Resume turns it back and the game goes on. The game also stops
-while the page is in the background. Settings, also in the library's
-settings button, are kept per device:
+while the page is in the background. Shift-Return, or the button under the
+corner one, switches full screen on and off. Settings, also in the library's
+settings button, are kept per device.
+
+On a phone or tablet (a touch screen is its main pointer):
 
 - Touch: Trackpad (drag to move the pointer from where it is, tap to click
   where you tap) or Direct (the pointer is under your finger, the button
   down while you touch). Trackpad suits games like Shufflepuck, whose paddle
   follows the pointer across the whole screen; Direct suits menus and
   dragging.
-- Key pad: on-screen keys, described below.
+- Key pad: on-screen keys in a column of their own at the left, for games
+  played from the keyboard: Q W E / A S D / Z X C, as Dark Castle uses.
+  Several fingers work at once, on the pad and on the screen.
 
-A hardware keyboard, Bluetooth or built in, types on the Mac while a game
-plays: Command is Command (the Windows key on a PC keyboard), Option is
-Option or Alt. The Mac makes its own key repeats, and keys held when the page
-loses the keyboard are let go. The key pad setting adds on-screen keys in a
-column of their own at the left, for games played from the keyboard: Q W E /
-A S D / Z X C, as Dark Castle uses. Several fingers work at once, on the pad
-and on the screen.
+In a desktop browser the mouse is the Mac's: a click into the screen
+captures it (the Mac's own cursor is drawn there, the browser's hidden) and
+Esc gives it back; that Esc does not reach the game, the next one does.
+The Mac's Command key is a setting, because no one key suits every host: a
+Mac's browser keeps Command for itself, Windows and Linux browsers keep
+Control-W, Control-T and Control-N, and Linux desktops often keep the Super
+(Windows) key. It starts as Control on a Mac or iPad, the Windows key on
+Windows and Alt on Linux; the other two keys are Option, then Control. In
+full screen, Chrome and Edge let the page have even the keys the browser
+keeps (Keyboard Lock). The Mac makes its own key repeats, and keys held when
+the page loses the keyboard are let go.
 
-The page keeps whatever the game writes to its disk, such as saved games and
-high scores, when the page is hidden or closed.
+Games save onto their own disks, which stay in the browser (IndexedDB) and
+are written back when the page is hidden or closed, and some into the Mac's
+Preferences folder (settings, high scores), which the page keeps there too
+and puts back before each game. "Export a backup" in the settings saves all
+of it, every disk, the Preferences folder and the page's settings, as one
+zip (`wasmac-backup.json` inside marks it); adding that zip like a disk
+restores it, replacing disks of the same names after asking.
 
 On an iPhone, "Add to Home Screen" from Safari's share menu installs it; it
 then opens full screen and works offline.

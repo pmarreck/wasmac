@@ -91,3 +91,19 @@ test('an unknown mode is an error', () => {
   const { p } = pointer('direct');
   assert.throws(() => { p.mode = 'joystick'; });
 });
+
+test('a captured mouse moves the pointer by its motion and presses where the pointer is', () => {
+  const sent = [];
+  const pointer = createPointer({ width: 512, height: 342, send: (e) => sent.push(e) });
+  pointer.by(10, -5);
+  assert.deepEqual(pointer.position, [266, 166]);
+  pointer.press();
+  pointer.by(4, 4);
+  pointer.release();
+  assert.deepEqual(sent, [{ move: [266, 166] }, { button: 'down', at: [266, 166] },
+                          { move: [270, 170] }, { button: 'up', at: [270, 170] }]);
+  pointer.by(-1000, 1000);
+  assert.deepEqual(pointer.position, [0, 341], 'kept on the screen');
+  pointer.release();
+  assert.equal(sent.at(-1).button, undefined, 'no release without a press');
+});

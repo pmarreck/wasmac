@@ -22,3 +22,53 @@ export const MAC_KEYS = Object.freeze({
   Numpad5: 0x57, Numpad6: 0x58, NumpadAdd: 0x45, Numpad1: 0x53, Numpad2: 0x54,
   Numpad3: 0x55, NumpadEnter: 0x4c, Numpad0: 0x52, NumpadDecimal: 0x41,
 });
+
+// The host: 'mac' (a Mac, iPad or iPhone, whose Command key belongs to the
+// browser and system), 'windows' or 'linux'. `nav` is the page's navigator.
+export function hostKind(nav) {
+  const platform = nav.userAgentData?.platform ?? nav.platform ?? '';
+  if (/mac|iphone|ipad|ipod/i.test(platform)) return 'mac';
+  return /win/i.test(platform) ? 'windows' : 'linux';
+}
+
+// The hardware key that is the Mac's Command key: no one key suits every
+// host. A Mac's browser keeps Command, Windows and Linux browsers keep
+// Ctrl+W, Ctrl+T and Ctrl+N, and Linux desktops often take the Windows
+// (Super) key for themselves. So the player chooses, starting from the key
+// each host leaves alone.
+export const COMMAND_KEYS = Object.freeze(['control', 'alt', 'meta']);
+export function defaultCommandKey(nav) {
+  return { mac: 'control', windows: 'meta', linux: 'alt' }[hostKind(nav)];
+}
+
+const COMMAND = 0x37, OPTION = [0x3a, 0x3d], CONTROL = [0x3b, 0x3e];
+const pair = (left, right, [l, r]) => ({ [left]: l, [right]: r });
+const both = (left, right, code) => ({ [left]: code, [right]: code });
+// What the three PC modifier keys are on the Mac, by the Command key chosen:
+// the other two fill in Option first, then Control.
+const MODIFIERS = Object.freeze({
+  control: { ...both('ControlLeft', 'ControlRight', COMMAND), ...pair('AltLeft', 'AltRight', OPTION),
+             ...pair('MetaLeft', 'MetaRight', CONTROL) },
+  alt: { ...both('AltLeft', 'AltRight', COMMAND), ...pair('ControlLeft', 'ControlRight', OPTION),
+         ...pair('MetaLeft', 'MetaRight', CONTROL) },
+  meta: { ...both('MetaLeft', 'MetaRight', COMMAND), ...pair('AltLeft', 'AltRight', OPTION),
+          ...pair('ControlLeft', 'ControlRight', CONTROL) },
+});
+
+// Shift-Return switches the page to full screen and back.
+export function isFullscreenKey({ code, shiftKey = false, ctrlKey = false, altKey = false, metaKey = false }) {
+  return code === 'Enter' && shiftKey && !ctrlKey && !altKey && !metaKey;
+}
+
+// The Mac key a hardware key event stands for, or undefined for one that
+// stays with the browser, on `host` with `command` (one of COMMAND_KEYS) as
+// the Command key. On a Mac whose Command key the player left to the
+// browser, that key and anything pressed with it stay there, so the Mac's
+// own shortcuts keep working; everywhere, Shift-Return is the page's.
+export function macKeyFor(event, { host = 'linux', command = 'alt' } = {}) {
+  if (isFullscreenKey(event)) return undefined;
+  const browsersCommand = host === 'mac' && command !== 'meta';
+  if (browsersCommand && (event.metaKey || event.code === 'MetaLeft' || event.code === 'MetaRight')) return undefined;
+  const modifiers = MODIFIERS[command] ?? MODIFIERS.alt;
+  return Object.hasOwn(modifiers, event.code) ? modifiers[event.code] : MAC_KEYS[event.code];
+}

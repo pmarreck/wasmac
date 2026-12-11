@@ -59,6 +59,7 @@
               <p id="back-disk"></p>
             </header>
             <button id="resume" class="primary" type="button">Resume</button>
+            <button id="back-fullscreen" class="quiet" type="button">Full screen</button>
             <button id="quit" class="quiet" type="button">Back to your disks</button>
           </div>
           <div class="back-settings">
@@ -68,6 +69,9 @@
         </div>
       </div>
     </div>
+    <button id="fullscreen" class="round fullscreen" type="button" aria-label="Full screen (Shift-Return)" aria-pressed="false">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
     <button id="flip" class="round flip" type="button" aria-label="Pause and show settings">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 9a7 7 0 0 1 12.5-3.5L19 7M19 3v4h-4M19 15a7 7 0 0 1-12.5 3.5L5 17M5 21v-4h4"/></svg>
     </button>
@@ -77,6 +81,11 @@
     <form method="dialog">
       <h2 id="settings-title">Settings</h2>
       <div id="dialog-device" class="settings"></div>
+      <section class="saved-games" aria-labelledby="saved-title">
+        <h3 id="saved-title">Saved games</h3>
+        <p class="note">Games save onto their disks, which stay in this browser, and some into the Mac's Preferences folder, which stays here too. A backup holds all of it; add a backup like a disk to bring it back.</p>
+        <button id="export-everything" class="quiet" type="button">Export a backup</button>
+      </section>
       <div class="actions"><button class="primary" value="done">Done</button></div>
     </form>
   </dialog>
@@ -87,6 +96,7 @@
       <div id="disk-program" class="settings" hidden></div>
       <div id="disk-screen" class="settings"></div>
       <div class="actions">
+        <button id="export-disk" class="quiet" type="button">Export this disk</button>
         <button id="remove-disk" class="danger" type="button">Remove from this device</button>
         <button class="primary" value="done">Done</button>
       </div>

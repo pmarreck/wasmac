@@ -1,24 +1,30 @@
-// The player's disk images, kept on this device in IndexedDB. Nothing is
+// The player's disk images, kept on this device in IndexedDB, and the
+// state that outlives a game (Executor's Preferences folder). Nothing is
 // uploaded anywhere.
 
 const DB = 'wasmac';
 const STORE = 'disks';
+const STATE = 'state';  // {key, value}: version 2 added it
 
 function open() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'name' });
+    const request = indexedDB.open(DB, 2);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'name' });
+      if (!db.objectStoreNames.contains(STATE)) db.createObjectStore(STATE, { keyPath: 'key' });
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-async function transaction(mode, work) {
+async function transaction(mode, work, store = STORE) {
   const db = await open();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const result = work(tx.objectStore(STORE));
+      const tx = db.transaction(store, mode);
+      const result = work(tx.objectStore(store));
       tx.oncomplete = () => resolve(result.result);
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -54,6 +60,15 @@ export function saveDisk(name, bytes, added = Date.now()) {
 
 export function deleteDisk(name) {
   return transaction('readwrite', (store) => store.delete(name));
+}
+
+// State kept under `key` (structured-clonable), or null.
+export function loadState(key) {
+  return transaction('readonly', (store) => store.get(key), STATE).then((entry) => entry?.value ?? null);
+}
+
+export function saveState(key, value) {
+  return transaction('readwrite', (store) => store.put({ key, value }), STATE);
 }
 
 // What a file looks like: an HFS or MFS volume, raw or in a DiskCopy 4.2
