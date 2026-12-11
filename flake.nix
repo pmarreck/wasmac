@@ -17,6 +17,22 @@
         [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       perSystem = { config, self', inputs', pkgs, system, ... }:
       let
+        # What the builds read: the CMake tree, its sources and resources,
+        # the submodules and their patches.  Docs, the plan, the browser
+        # shell and its tests are left out, so editing them does not rebuild
+        # the emulator.
+        buildSource = pkgs.lib.fileset.toSource {
+          root = ./.;
+          fileset = pkgs.lib.fileset.unions [
+            ./CMakeLists.txt ./cmake ./src ./res ./icon ./tools
+            # CPack reads these at configure time.
+            ./README.md ./COPYING
+            (pkgs.lib.fileset.difference ./tests ./tests/browser)
+            ./syn68k ./PowerCore ./cxmon ./lmdb ./lmdbxx ./cmrc ./multiversal
+            ./patches
+          ];
+        };
+
         # 64-bit Windows cross build with MinGW-w64, using UCRT rather than
         # the legacy MSVCRT runtime (matches MSYS2 and Windows 10+).
         winPkgs = pkgs.pkgsCross.ucrt64;
@@ -63,7 +79,7 @@
           winPkgs.stdenv.mkDerivation {
             pname = "executor2000-windows-${frontEnd}";
             version = "0.1.0";
-            src = ./.;
+            src = buildSource;
             nativeBuildInputs = with pkgs; [
               cmake
               ninja
@@ -173,7 +189,7 @@
         browserRuntime = pkgs.stdenv.mkDerivation {
           pname = "wasmac-browser-runtime";
           version = "0.1.0";
-          src = ./.;
+          src = buildSource;
           nativeBuildInputs = browserTools;
           dontUseCmakeConfigure = true;
           postPatch = ''
@@ -235,7 +251,7 @@
               with pkgs;
               [ qt6.qtbase boost readline SDL2 libpng ]
               ++ lib.optionals stdenv.isLinux [ SDL wayland patchedWaylandPP ];
-            src = ./.;
+            src = buildSource;
             hardeningDisable = [ "all" ];
             cmakeFlags = [ "-DRUN_FIXUP_BUNDLE=NO" "-DNO_STATIC_BOOST=YES" ];
           };
@@ -244,7 +260,7 @@
             nativeBuildInputs = with pkgs; [ cmake bison perl ruby pkg-config ninja ];
             buildInputs = with pkgs;
               [ boost readline libpng ];
-            src = ./.;
+            src = buildSource;
             cmakeFlags = [ "-DFRONT_ENDS=headless" "-DNO_STATIC_BOOST=YES" ];
             hardeningDisable = [ "all" ];
           };
