@@ -1,0 +1,3 @@
+# Nix checks built for a commit before it is pushed. ./test builds every
+# check; this list names the ones a push requires.
+checks.x86_64-linux.native-tests
