@@ -51,16 +51,20 @@ file.addEventListener('change', async () => {
   const chosen = file.files?.[0];
   file.value = '';
   if (!chosen) return;
-  const bytes = await chosen.arrayBuffer();
-  const kind = identifyDisk(bytes);
-  if (!kind) {
-    say(`${chosen.name} is not a Macintosh disk image (HFS or MFS).`);
+  await addDisk(chosen.name, await chosen.arrayBuffer());
+});
+
+// Stores a disk image on this device as the raw volume Executor mounts.
+async function addDisk(name, bytes) {
+  const disk = identifyDisk(bytes);
+  if (!disk) {
+    say(`${name} is not a Macintosh disk image (HFS or MFS).`);
     return;
   }
-  await saveDisk(chosen.name, bytes);
-  say(`Added ${chosen.name} (${kind.kind} volume “${kind.volumeName}”).`);
+  await saveDisk(name, disk.volume);
+  say(`Added ${name} (${disk.kind} volume “${disk.volumeName}”).`);
   showShelf();
-});
+}
 
 async function play_(name) {
   audio.unlock();  // inside the tap, as iPhone Safari requires

@@ -390,8 +390,9 @@
           });
 
           # The page in headless Chromium, end to end: import the test disk,
-          # play it, click a menu, play it again offline, then play the tone
-          # disk and hear it.  The output keeps the screenshots.
+          # play it, click a menu, play it again offline, then import the tone
+          # disk as a DiskCopy 4.2 image, play it and hear it.  The output
+          # keeps the screenshots.
           browser-page = pkgs.runCommand "wasmac-browser-page" {
             nativeBuildInputs = [ pkgs.nodejs ];
             CHROMIUM = pkgs.lib.getExe pkgs.chromium;
@@ -407,25 +408,24 @@
             cp result.txt "$out/"
           '';
 
-          # The browser runtime under Node: Executor boots its own 68k
-          # Browser application (no Apple ROM or System file) through the
-          # real browser front end and draws a screen.  The output keeps a
-          # screenshot as evidence.
           # The page's modules and the static server, under Node: the
-          # pointer modes (web/pointer.mjs), and the server's types, doubled
-          # slashes and refusals.
+          # pointer modes (web/pointer.mjs), which files are disks and the
+          # volume each yields (web/library.mjs), and the server's types,
+          # doubled slashes and refusals.
           page-units = let
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
                 ./tests/static-server.check.mjs ./scripts/static-server.mjs
                 ./tests/pointer.check.mjs ./web/pointer.mjs
+                ./tests/library.check.mjs ./web/library.mjs
               ];
             };
           in pkgs.runCommand "wasmac-page-units" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"
-            node --test ${src}/tests/static-server.check.mjs ${src}/tests/pointer.check.mjs
+            node --test ${src}/tests/static-server.check.mjs ${src}/tests/pointer.check.mjs \
+              ${src}/tests/library.check.mjs
             touch "$out"
           '';
 
@@ -441,6 +441,10 @@
             touch "$out"
           '';
 
+          # The browser runtime under Node: Executor boots its own 68k
+          # Browser application (no Apple ROM or System file) through the
+          # real browser front end and draws a screen.  The output keeps a
+          # screenshot as evidence.
           browser-smoke = pkgs.runCommand "wasmac-browser-smoke"
             { nativeBuildInputs = [ pkgs.nodejs ]; } ''
             mkdir -p "$out"

@@ -48,23 +48,29 @@ export function deleteDisk(name) {
 }
 
 // What a file looks like: an HFS or MFS volume, raw or in a DiskCopy 4.2
-// wrapper. Returns {kind, volumeName} or null.
+// wrapper. Returns {kind, volumeName, volume} or null, where `volume` is the
+// raw volume to store and mount. Executor looks for a volume at the file's
+// size modulo 512, which misses the one in a DiskCopy image that carries tag
+// data, so the wrapper is removed here.
 export function identifyDisk(bytes) {
   const view = new DataView(bytes);
   const at = (offset) => {
     if (offset + 1024 + 64 > bytes.byteLength) return null;
     const signature = view.getUint16(offset + 1024);
-    if (signature === 0x4244) {  // 'BD': HFS
-      const length = view.getUint8(offset + 1024 + 0x24);
-      return { kind: 'HFS', volumeName: macRoman(bytes, offset + 1024 + 0x25, length) };
-    }
-    if (signature === 0xd2d7) {  // MFS
-      const length = view.getUint8(offset + 1024 + 0x24);
-      return { kind: 'MFS', volumeName: macRoman(bytes, offset + 1024 + 0x25, length) };
-    }
-    return null;
+    const kind = signature === 0x4244 ? 'HFS' : signature === 0xd2d7 ? 'MFS' : null;
+    if (!kind) return null;
+    const length = view.getUint8(offset + 1024 + 0x24);
+    return { kind, volumeName: macRoman(bytes, offset + 1024 + 0x25, length) };
   };
-  return at(0) ?? at(84);  // DiskCopy 4.2 puts an 84-byte header first
+  const raw = at(0);
+  if (raw) return { ...raw, volume: bytes };
+  // DiskCopy 4.2: an 84-byte header (data size at 0x40, the constant 0x0100
+  // at 0x52), the volume, then any tag data.
+  if (bytes.byteLength < 84 || view.getUint16(0x52) !== 0x0100) return null;
+  const size = view.getUint32(0x40);
+  if (size % 512 !== 0 || 84 + size > bytes.byteLength) return null;
+  const wrapped = at(84);
+  return wrapped && { ...wrapped, volume: bytes.slice(84, 84 + size) };
 }
 
 // MacRoman 0x80-0xFF.

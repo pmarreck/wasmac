@@ -7,12 +7,14 @@
 // 4. A click on the menu bar opens a menu: input reaches the guest.
 // 5. Offline, the page reloads from its service worker and plays the
 //    stored disk again.
-// 6. A tap plays the tone disk (scripts/make-tone-app.mjs): sound the guest
-//    writes to the old Sound Driver reaches Web Audio.
+// 6. A tap plays the tone disk (scripts/make-tone-app.mjs), imported as a
+//    DiskCopy 4.2 image with tag data: the page stores the raw volume, the
+//    application starts, and sound it writes to the old Sound Driver reaches
+//    Web Audio.
 //
 // usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK OUT_DIR
 
-import { writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { launchChromium, until } from './chromium.mjs';
 import { serve } from '../../scripts/static-server.mjs';
@@ -23,6 +25,22 @@ if (!site || !disk || !toneDisk || !out) {
   process.exit(2);
 }
 await mkdir(out, { recursive: true });
+
+// `bytes` as a DiskCopy 4.2 image: an 84-byte header, the volume, then 12
+// bytes of tag data per 512-byte block, as DiskCopy writes for a floppy.
+function diskCopy(bytes) {
+  const tags = (bytes.length / 512) * 12;
+  const image = Buffer.alloc(84 + bytes.length + tags);
+  image[0] = 4;
+  image.write('Tone', 1, 'latin1');
+  image.writeUInt32BE(bytes.length, 0x40);
+  image.writeUInt32BE(tags, 0x44);
+  image[0x50] = 1;
+  image[0x51] = 0x22;
+  image.writeUInt16BE(0x0100, 0x52);
+  bytes.copy(image, 84);
+  return image;
+}
 
 const server = await serve(resolve(site));
 const browser = await launchChromium();
@@ -117,12 +135,14 @@ try {
   await capture('offline.png');
   check(again, 'offline: the page reloads and plays the stored disk');
 
-  // 6. Sound: import the tone disk and tap its button, a real gesture, as
-  // browsers require before audio may start.
+  // 6. Sound: import the tone disk as a DiskCopy image and tap its button, a
+  // real gesture, as browsers require before audio may start.
   await page.navigate(server.url);
   await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
-  await importDisk(toneDisk);
-  const name = toneDisk.split('/').pop();
+  const tone = await readFile(toneDisk);
+  const name = 'wasmac-tone.dc42';
+  await writeFile(join(out, name), diskCopy(tone));
+  await importDisk(join(out, name));
   const button = await until(() => page.evaluate(`(() => {
     const b = [...document.querySelectorAll('#disks .play')].find((b) => b.textContent === 'Play ${name}');
     if (!b) return null;
@@ -136,6 +156,9 @@ try {
   const audio = await page.evaluate(`({ played: wasmac.audio.played, dropped: wasmac.audio.dropped,
     running: wasmac.audio.running })`);
   check(heard, `a tap starts audio and the tone plays: ${JSON.stringify(audio)}`);
+  const stored = await page.evaluate(`import(new URL('library.mjs', location.href).href).then(async ({ loadDisk }) =>
+    (await loadDisk('${name}')).byteLength)`);
+  check(stored === tone.length, `the DiskCopy image is stored as its ${tone.length}-byte volume: ${stored}`);
 
   check(browser.errors.length === 0, `no page errors${browser.errors.length ? ': ' + browser.errors.join('; ') : ''}`);
 } catch (error) {

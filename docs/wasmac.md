@@ -22,7 +22,10 @@ from that build.
 1. Open the site (it must be served over HTTPS, or from `localhost`, for the
    offline copy to install).
 2. "Add a disk image…" and choose a raw HFS or MFS image (`.dsk`, `.img`,
-   `.image`) or a DiskCopy 4.2 image.
+   `.image`), such as an 800K floppy image of exactly 819,200 bytes, or a
+   DiskCopy 4.2 image. The page stores the raw volume: it removes a DiskCopy
+   header and tag data, which Executor cannot mount around. It cannot open
+   archives such as StuffIt (`.sit`); unpack those first.
 3. Tap "Play". The first application on the disk starts. Sound starts with
    that tap.
 
