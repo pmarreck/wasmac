@@ -8,6 +8,10 @@
 # branch. Players bring their own disks: the site holds the page, Executor's
 # runtime and icons only.
 #
+# Only a commit origin already has is published: pushing it there passed the
+# push gate, with its test evidence. The gh-pages commit holds built files
+# and no flake, so its own push names that reason to the gate.
+#
 # usage: scripts/publish-pages [--dry-run]
 #   --dry-run  build and record the commit locally; push and change nothing
 #
@@ -36,6 +40,11 @@ top=$(git rev-parse --show-toplevel)
 cd "$top"
 rev=$(git rev-parse HEAD)
 label="r$(git rev-list --count HEAD)-${rev:0:6}"
+git fetch -q origin
+if [ -z "$(git for-each-ref --contains "$rev" refs/remotes/origin)" ]; then
+  echo "Push $label ($rev) to origin first: only a commit that went through the push gate is published." >&2
+  exit 1
+fi
 
 repo=${WASMAC_PAGES_REPO:-}
 if [ -z "$repo" ]; then
@@ -86,7 +95,8 @@ if [ "$dry" = true ]; then
   exit 0
 fi
 
-git push -q origin "$commit:refs/heads/gh-pages"
+git -c pushEvidence.noCode="gh-pages holds only the site built by nix build .#site from $rev, which origin already has with its push evidence" \
+  push -q origin "$commit:refs/heads/gh-pages"
 git update-ref refs/heads/gh-pages "$commit"
 if ! page=$(gh api "repos/$repo/pages" --jq .html_url 2>/dev/null); then
   gh api -X POST "repos/$repo/pages" -f 'source[branch]=gh-pages' -f 'source[path]=/' >/dev/null

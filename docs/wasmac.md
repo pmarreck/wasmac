@@ -102,7 +102,11 @@ scripts/publish-pages --dry-run   # build and record it locally; push nothing
 builds `.#site`, records exactly its files as the next commit of the
 `gh-pages` branch (labeled `rN-abcdef` after the commit it was built from)
 and pushes it to origin, turning Pages on for that branch the first time.
-Commit your changes first; it refuses a checkout with uncommitted changes.
+Commit and push your changes first: it refuses a checkout with uncommitted
+changes, and a commit origin does not have, since pushing there is what
+passed the push gate with its test evidence. The gh-pages commit holds built
+files and no flake, so its push names that reason to the gate
+(`pushEvidence.noCode`), for that push only.
 The site build itself fails if the site holds anything a player brings: a
 file the page would accept as a disk, or one named like a disk image,
 archive or ROM (`scripts/check-public-site.mjs`). `checks.publish-pages`

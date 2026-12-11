@@ -29,6 +29,9 @@ async function sandbox() {
   git(repo, 'commit', '-q', '-m', 'first');
   git(repo, 'commit', '-q', '--allow-empty', '-m', 'second');
   git(repo, 'remote', 'add', 'origin', remote);
+  // What is published must already be on origin, where the push gate let
+  // it through with its test evidence.
+  git(repo, 'push', '-q', 'origin', 'master');
   await writeFile(join(site, 'index.html'), 'page');
   await writeFile(join(site, 'executor.wasm'), 'wasm');
   await mkdir(join(site, 'icons'));
@@ -104,4 +107,14 @@ test('a dry run and a dirty checkout push nothing', async () => {
   assert.match(dirty.err, /Commit/);
   assert.equal(box.published(), null);
   assert.equal(box.run(['--bogus']).code, 2);
+});
+
+test('refuses to publish a commit that origin does not have', async () => {
+  const box = await sandbox();
+  git(box.repo, 'commit', '-q', '--allow-empty', '-m', 'not pushed');
+  const result = box.run();
+  assert.equal(result.code, 1);
+  assert.match(result.err, /Push .* first/);
+  assert.equal(box.published(), null);
+  assert.deepEqual(await box.ghCalls(), []);
 });
