@@ -235,13 +235,51 @@
             runHook postInstall
           '';
         };
-        # The page: web/ with the runtime, icons and the service worker's
-        # list of files (scripts/package-site.mjs).  It is published on the
+        # The StuffIt reader the page loads (unpack/, a thin interface over
+        # the stuffit crate, MIT OR Apache-2.0), as WebAssembly, with the
+        # licenses of every crate it is built from; the crates are pinned by
+        # unpack/Cargo.lock.
+        unpackCargoDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./unpack/Cargo.lock; };
+        unpackWasm = pkgs.stdenv.mkDerivation {
+          name = "wasmac-unpack";
+          src = ./unpack;
+          cargoDeps = unpackCargoDeps;
+          nativeBuildInputs = with pkgs; [ rustPlatform.cargoSetupHook cargo rustc lld ];
+          buildPhase = ''
+            runHook preBuild
+            cargo build --release --offline --target wasm32-unknown-unknown --lib
+            runHook postBuild
+          '';
+          installPhase = ''
+            mkdir -p "$out"
+            cp target/wasm32-unknown-unknown/release/wasmac_unpack.wasm "$out/unpack.wasm"
+            for crate in ${unpackCargoDeps}/*/; do
+              printf '==== %s (%s)\n\n' "$(basename "$crate")" \
+                "$(sed -n 's/^license = //p' "$crate/Cargo.toml" | head -1)"
+              for license in "$crate"LICENSE* "$crate"COPYING* "$crate"UNLICENSE*; do
+                if [ -f "$license" ]; then cat "$license"; printf '\n'; fi
+              done
+            done > "$out/unpack-licenses.txt"
+          '';
+        };
+        # make-sit, from the same crate: builds StuffIt archives of the
+        # tests' own data.
+        makeSit = pkgs.rustPlatform.buildRustPackage {
+          pname = "wasmac-make-sit";
+          version = "0.1.0";
+          src = ./unpack;
+          cargoLock.lockFile = ./unpack/Cargo.lock;
+          cargoBuildFlags = [ "--bin" "make-sit" ];
+          doCheck = false;
+        };
+
+        # The page: web/ with the runtime, the StuffIt reader, icons and the
+        # service worker's list of files (scripts/package-site.mjs).  It is published on the
         # web, so the build fails if it holds any player data: a file the
         # page would take as a disk, or one named like a disk, archive or
         # ROM (scripts/check-public-site.mjs).
         site = pkgs.runCommand "wasmac-site" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-          node ${./scripts/package-site.mjs} "$out" ${browserRuntime} ${./web}
+          node ${./scripts/package-site.mjs} "$out" ${browserRuntime} ${./web} ${unpackWasm}
           node ${./scripts/check-public-site.mjs} "$out"
         '';
 
@@ -260,6 +298,8 @@
           node ${./scripts/make-tone-app.mjs} tone
           ${self'.packages.headless}/bin/executor-tool mkdisk \
             "$out/wasmac-tone.dsk" "Wasmac Tone" "$PWD/tone/Wasmac Tone"
+          # The tone disk in a StuffIt archive (method 13).
+          ${makeSit}/bin/make-sit "$out/wasmac-tone.sit" "$out/wasmac-tone.dsk"
         '';
         # The browser tests and the static server they share with the
         # tailnet service.
@@ -287,6 +327,8 @@
         packages = {
           boost-wasm = boostWasm;
           serve-site = serveSite;
+          unpack = unpackWasm;
+          make-sit = makeSit;
           serve-tailnet = serveTailnet;
           browser-runtime = browserRuntime;
           inherit site;
@@ -394,7 +436,8 @@
           });
 
           # The page in headless Chromium, end to end: add the test disk the
-          # server offers, play it, click a menu, play it again offline (with
+          # server offers, and the tone disk it offers in a StuffIt archive,
+          # play the test disk, click a menu, play it again offline (with
           # nothing offered), then import the tone disk as a DiskCopy 4.2
           # image inside a zip, play it and hear it.  The output keeps the
           # screenshots.
@@ -407,7 +450,7 @@
             mkdir -p "$HOME"
             status=0
             node ${browserTestSource}/tests/browser/page.mjs ${site} ${testDisk}/wasmac-test.dsk \
-              ${testDisk}/wasmac-tone.dsk "$out" > result.txt || status=$?
+              ${testDisk}/wasmac-tone.dsk ${testDisk}/wasmac-tone.sit "$out" > result.txt || status=$?
             cat result.txt
             [ "$status" = 0 ] || exit "$status"
             cp result.txt "$out/"
@@ -444,6 +487,24 @@
             nativeBuildInputs = [ pkgs.actionlint pkgs.shellcheck ];
           } ''
             actionlint ${./.github/workflows/pages.yml}
+            touch "$out"
+          '';
+
+          # StuffIt archives through the real unpack.wasm: method 13 and
+          # stored, inside a zip, wrapped in MacBinary, and cut off, built by
+          # make-sit from synthetic volumes (tests/sit.check.mjs).
+          stuffit = let
+            src = pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions [
+                ./tests/sit.check.mjs ./web/archive.mjs ./web/library.mjs
+              ];
+            };
+          in pkgs.runCommand "wasmac-stuffit-check" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME"
+            UNPACK_WASM=${unpackWasm}/unpack.wasm MAKE_SIT=${makeSit}/bin/make-sit \
+              node --test ${src}/tests/sit.check.mjs
             touch "$out"
           '';
 

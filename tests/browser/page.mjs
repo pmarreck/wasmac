@@ -3,7 +3,9 @@
 //
 // 1. The page loads without errors and its service worker takes control.
 // 2. The server offers the disk (scripts/static-server.mjs, `disks`), and
-//    a tap on it under "On this server" stores it on the device.
+//    a tap on it under "On this server" stores it on the device. It also
+//    offers the tone disk in a StuffIt archive, which a tap unpacks with
+//    the site's unpack.wasm and stores.
 // 3. Playing it launches the application from the disk: the screen draws.
 // 4. A click on the menu bar opens a menu: input reaches the guest.
 // 5. Offline, the page reloads from its service worker, shows nothing
@@ -13,7 +15,7 @@
 //    input: the page finds it, stores the raw volume, the application
 //    starts, and sound it writes to the old Sound Driver reaches Web Audio.
 //
-// usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK OUT_DIR
+// usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK TONE_SIT OUT_DIR
 
 import { copyFile, mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,9 +24,9 @@ import { basename, join, resolve } from 'node:path';
 import { launchChromium, until } from './chromium.mjs';
 import { serve } from '../../scripts/static-server.mjs';
 
-const [site, disk, toneDisk, out] = process.argv.slice(2);
-if (!site || !disk || !toneDisk || !out) {
-  console.error('usage: page.mjs SITE_DIR DISK TONE_DISK OUT_DIR');
+const [site, disk, toneDisk, toneSit, out] = process.argv.slice(2);
+if (!site || !disk || !toneDisk || !toneSit || !out) {
+  console.error('usage: page.mjs SITE_DIR DISK TONE_DISK TONE_SIT OUT_DIR');
   process.exit(2);
 }
 await mkdir(out, { recursive: true });
@@ -75,9 +77,10 @@ function zipOf(name, data) {
   return Buffer.concat([local, fileName, body, central, fileName, end]);
 }
 
-// The folder of disks the server offers: both test disks.
+// The folder of disks the server offers: the test disk, and the tone disk
+// in a StuffIt archive.
 const offered = await mkdtemp(join(tmpdir(), 'wasmac-offered-'));
-for (const path of [disk, toneDisk]) await copyFile(path, join(offered, basename(path)));
+for (const path of [disk, toneSit]) await copyFile(path, join(offered, basename(path)));
 const server = await serve(resolve(site), { disks: offered });
 const browser = await launchChromium();
 let failed = false;
@@ -96,15 +99,6 @@ try {
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     return { width: c.width, height: c.height, data: Array.from(d.data) };
   })()`);
-  const colors = (s, top = 0, bottom = s.height) => {
-    const seen = new Set();
-    for (let y = top; y < bottom; y++)
-      for (let x = 0; x < s.width; x += 3) {
-        const i = (y * s.width + x) * 4;
-        seen.add((s.data[i] << 16) | (s.data[i + 1] << 8) | s.data[i + 2]);
-      }
-    return seen.size;
-  };
   const differs = (a, b, top, bottom) => {
     for (let y = top; y < bottom; y++)
       for (let x = 0; x < a.width; x++) {
@@ -117,12 +111,27 @@ try {
     const url = await page.evaluate(`document.getElementById('screen').toDataURL('image/png')`);
     await writeFile(join(out, name), Buffer.from(url.split(',')[1], 'base64'));
   };
-  const play = async () => {
-    await page.evaluate(`document.querySelector('#disks .play').click()`);
+  // Dark pixels where an application's menu titles go. The bare desktop's
+  // menu bar is blank here, so this tells an application that has drawn
+  // its menus from one that has not, or from the wrong disk.
+  const menuInk = (s) => {
+    let ink = 0;
+    for (let y = 4; y < 16; y++)
+      for (let x = 20; x < 300; x++) if (s.data[(y * s.width + x) * 4] < 128) ink++;
+    return ink;
+  };
+  // Plays the disk named `name`, by name: the shelf lists the newest disk
+  // first, so a button's position says nothing about its disk.
+  const play = async (name) => {
+    await until(() => page.evaluate(`(() => {
+      const b = [...document.querySelectorAll('#disks .play')].find((b) => b.textContent === ${JSON.stringify(`Play ${name}`)});
+      if (b) b.click();
+      return !!b;
+    })()`), Boolean, `${name} is on the shelf`, 30000);
     await page.wait(`wasmac.state.mac && wasmac.state.mac.yields > 20`, 'the Mac starts', 60000);
-    // The application has drawn its menu bar and window.
-    return until(screen, (s) => s.width === 512 && colors(s, 0, 20) >= 2 && colors(s) >= 2,
-                 'the screen draws', 60000);
+    return until(screen, (s) => s.width === 512 && menuInk(s) >= 20, 'menu titles', 60000).catch(() => {
+      throw new Error(`${name}: its application did not draw its menu titles`);  // not the whole screen
+    });
   };
 
   // 1. Load; the service worker takes control after one reload.
@@ -145,8 +154,13 @@ try {
   await page.wait(`document.querySelector('#disks .play') !== null`, 'the disk is listed');
   const status = await page.evaluate(`document.getElementById('status').textContent`);
   check(/HFS volume “Wasmac Test”/.test(status), `added from the server: ${status}`);
-  check(JSON.stringify(await offeredNames()) === JSON.stringify([`Add ${basename(toneDisk)}`]),
+  check(JSON.stringify(await offeredNames()) === JSON.stringify([`Add ${basename(toneSit)}`]),
         'a disk on the device is no longer offered');
+  await page.evaluate(`document.querySelector('#offered-disks .add').click()`);
+  const unpacked = await until(() => page.evaluate(`document.getElementById('status').textContent`),
+                               (text) => /Wasmac Tone|StuffIt/.test(text), 'the StuffIt archive is unpacked', 30000)
+    .catch((error) => error.message);
+  check(/Added wasmac-tone\.dsk \(HFS volume “Wasmac Tone”\)/.test(unpacked), `added from a StuffIt archive: ${unpacked}`);
 
   const importDisk = async (path) => {
     const { root } = await page.cdp('DOM.getDocument');
@@ -155,7 +169,7 @@ try {
   };
 
   // 3. Play.
-  const drawn = await play();
+  const drawn = await play(basename(disk));
   await capture('launched.png');
   check(drawn.width === 512 && drawn.height === 342, 'the application draws a 512 x 342 screen');
 
@@ -177,7 +191,7 @@ try {
   await page.navigate(server.url);
   await page.wait(`document.querySelector('#disks .play') !== null`, 'offline: the stored disk is listed', 30000);
   check(await page.evaluate(`document.getElementById('offered').hidden`), 'offline: nothing is offered');
-  const again = await play().then(() => true, () => false);
+  const again = await play(basename(disk)).then(() => true, () => false);
   await capture('offline.png');
   check(again, 'offline: the page reloads and plays the stored disk');
 

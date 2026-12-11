@@ -25,10 +25,14 @@ from that build.
    `.image`), such as an 800K floppy image of exactly 819,200 bytes, or a
    DiskCopy 4.2 image. The page stores the raw volume: it removes a DiskCopy
    header and tag data, which Executor cannot mount around. It also looks
-   inside zip archives, and archives within them, and adds every disk it
+   inside zip and StuffIt (`.sit`, classic or StuffIt 5, bare or in
+   MacBinary) archives, and archives within them, and adds every disk it
    finds; a disk named like one already on the device gets a new name, so
-   the games saved on that one survive. It does not open StuffIt (`.sit`)
-   archives yet: unpack those on a computer first.
+   the games saved on that one survive. StuffIt archives are read by
+   `unpack.wasm`, built from `unpack/` over the
+   [stuffit](https://github.com/benletchford/stuffit-rs) crate (MIT or
+   Apache-2.0); the site ships the licenses of the crates it is built from
+   as `unpack-licenses.txt`.
 3. Tap "Play". The first application on the disk starts. Sound starts with
    that tap.
 

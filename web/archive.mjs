@@ -1,7 +1,7 @@
 // The disks inside a player's download. People find classic Mac games as
-// bare disk images, or inside archives (zip, and others to come), sometimes
-// one inside another. findDisks looks through all of that on the device;
-// nothing is uploaded.
+// bare disk images, or inside archives (zip, StuffIt), sometimes one inside
+// another. findDisks looks through all of that on the device; nothing is
+// uploaded.
 
 import { identifyDisk } from './library.mjs';
 
@@ -102,6 +102,80 @@ function crc32(bytes) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+// ---- StuffIt ----
+// unpack.wasm (unpack/, over the stuffit crate) reads classic and StuffIt 5
+// archives, bare or in MacBinary, with their compression methods. It is
+// loaded the first time an archive needs it.
+
+const latin1 = (bytes, at, length) =>
+  String.fromCharCode(...new Uint8Array(bytes, at, Math.max(0, Math.min(length, bytes.byteLength - at))));
+
+// Classic archives carry "rLau" at offset 10; StuffIt 5 archives open with
+// a banner; MacBinary wraps either with a 128-byte header whose file type
+// or creator names StuffIt.
+function isStuffIt(bytes) {
+  if (latin1(bytes, 0, 16) === 'StuffIt (c)1997-') return true;
+  if (latin1(bytes, 0, 1) === 'S' && latin1(bytes, 10, 4) === 'rLau') return true;
+  if (bytes.byteLength < 128) return false;
+  const head = new Uint8Array(bytes, 0, 128);
+  const macBinary = head[0] === 0 && head[1] >= 1 && head[1] <= 63 && head[74] === 0 && head[82] === 0;
+  return macBinary && /^(SIT|SITD|SIT5)/.test(latin1(bytes, 65, 4)) || macBinary && latin1(bytes, 69, 4) === 'SIT!';
+}
+
+let unpacker = null;
+
+// For tests outside a browser: the unpacker's bytes, instead of fetching
+// unpack.wasm from beside this module.
+export function provideUnpacker(bytes) {
+  unpacker = WebAssembly.instantiate(bytes).then((result) => result.instance.exports);
+}
+
+function loadUnpacker() {
+  unpacker ??= fetch(new URL('unpack.wasm', import.meta.url))
+    .then((response) => {
+      if (!response.ok) throw new Error(`Wasmac could not load its StuffIt reader (${response.status}).`);
+      return response.arrayBuffer();
+    })
+    .then((bytes) => WebAssembly.instantiate(bytes))
+    .then((result) => result.instance.exports);
+  return unpacker;
+}
+
+async function sitEntries(bytes) {
+  const x = await loadUnpacker();
+  const input = x.unpack_alloc(bytes.byteLength);
+  new Uint8Array(x.memory.buffer, input, bytes.byteLength).set(new Uint8Array(bytes));
+  let block;
+  try {
+    block = x.unpack_sit(input, bytes.byteLength);
+    x.unpack_free(input, bytes.byteLength);
+  } catch {
+    unpacker = null;  // a trap can leave its memory in any state: start over next time
+    throw new Error('This StuffIt archive is damaged, or uses a form Wasmac cannot open.');
+  }
+  const view = new DataView(x.memory.buffer);  // read after the call: memory may have grown
+  const total = view.getUint32(block, true);
+  const text = (at, length) => new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, length));
+  try {
+    if (view.getUint32(block + 4, true) !== 0)
+      throw new Error(`This StuffIt archive could not be opened: ${text(block + 8, total - 8)}.`);
+    const entries = [];
+    let at = block + 12;
+    for (let i = view.getUint32(block + 8, true); i > 0; i--) {
+      const nameLength = view.getUint32(at, true);
+      const name = text(at + 4, nameLength);
+      at += 4 + nameLength;
+      const size = view.getUint32(at, true);
+      const data = x.memory.buffer.slice(at + 4, at + 4 + size);
+      at += 4 + size;
+      entries.push({ name, bytes: async () => data });
+    }
+    return entries;
+  } finally {
+    x.unpack_free(block, total);
+  }
+}
+
 // Each reader: recognizes(bytes) from the first bytes, and entries(bytes),
 // a list of {name, bytes: async () => ArrayBuffer}.
 const READERS = [
@@ -109,4 +183,5 @@ const READERS = [
     recognizes: (bytes) => bytes.byteLength >= 22 && new DataView(bytes).getUint32(0, true) === ZIP_LOCAL,
     entries: zipEntries,
   },
+  { recognizes: isStuffIt, entries: sitEntries },
 ];

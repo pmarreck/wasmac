@@ -1,17 +1,18 @@
 // Assembles the static Wasmac site: the page (web/), the browser runtime
-// (executor.mjs and executor.wasm from `nix build .#browser-runtime`), icons,
-// and the service worker with its list of files.
+// (executor.mjs and executor.wasm from `nix build .#browser-runtime`), the
+// files of any further folders (the StuffIt reader, unpack.wasm, and its
+// licenses), icons, and the service worker with its list of files.
 //
-// usage: node scripts/package-site.mjs OUT_DIR RUNTIME_DIR WEB_DIR
+// usage: node scripts/package-site.mjs OUT_DIR RUNTIME_DIR WEB_DIR [EXTRA_DIR...]
 
 import { createHash } from 'node:crypto';
 import { chmod, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
-const [out, runtime, web] = process.argv.slice(2);
+const [out, runtime, web, ...extras] = process.argv.slice(2);
 if (!out || !runtime || !web) {
-  console.error('usage: package-site.mjs OUT_DIR RUNTIME_DIR WEB_DIR');
+  console.error('usage: package-site.mjs OUT_DIR RUNTIME_DIR WEB_DIR [EXTRA_DIR...]');
   process.exit(2);
 }
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -30,6 +31,9 @@ await cp(web, out, { recursive: true });
 await writable(out);
 for (const name of ['executor.mjs', 'executor.wasm'])
   await writeFile(join(out, name), await readFile(join(runtime, name)));
+for (const extra of extras)
+  for (const entry of await readdir(extra, { withFileTypes: true }))
+    if (entry.isFile()) await writeFile(join(out, entry.name), await readFile(join(extra, entry.name)));
 
 // Icons: a compact all-in-one computer in pixel art, scaled up.
 function png(size, rgb) {

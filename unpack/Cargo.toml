@@ -1,0 +1,25 @@
+# StuffIt archives opened in the browser: a thin WebAssembly interface over
+# the stuffit crate (MIT OR Apache-2.0), and make-sit, a native tool the
+# tests use to build archives of their own redistributable data.
+[package]
+name = "wasmac-unpack"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "make-sit"
+path = "src/bin/make-sit.rs"
+
+[dependencies]
+stuffit = { version = "=0.4.1", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
