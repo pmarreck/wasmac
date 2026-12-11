@@ -4,6 +4,7 @@
 // delivers input. See docs/subsystems/browser-host.md.
 
 import { MAC_KEYS } from './keys.mjs';
+import { createPointer } from './pointer.mjs';
 
 // The Mac's screen in points; a Macintosh Plus showed 512 x 342.
 export const SCREEN = { width: 512, height: 342 };
@@ -12,7 +13,9 @@ export const SCREEN = { width: 512, height: 342 };
 // a quick tap otherwise ends before a program polling the button sees it.
 const MIN_PRESS_MS = 60;
 
-export async function startMac({ canvas, audio, disk, depth = 1, onLog = () => {}, onExit = () => {} }) {
+// `pointerMode` is 'direct' or 'trackpad' (web/pointer.mjs).
+export async function startMac({ canvas, audio, disk, depth = 1, pointerMode = 'direct',
+                                 onLog = () => {}, onExit = () => {} }) {
   const { default: createExecutor } = await import('./executor.mjs');
 
   const context = canvas.getContext('2d', { alpha: false });
@@ -21,9 +24,11 @@ export async function startMac({ canvas, audio, disk, depth = 1, onLog = () => {
   let wake = null;       // resolves the current wait early
   let yields = 0;
   let exited = false;
-  // The press being delivered: yields since it went in, when, and the
-  // release waiting for it.
-  let pressYields = 0, pressAt = 0, releaseTimer = null, pendingRelease = null;
+  // Button changes waiting to reach the emulator, in order; yields since the
+  // last one went in, and when the current press began.
+  const buttons = [];
+  let changeYields = Infinity, pressAt = 0, buttonTimer = null;
+  let pointer = null;  // web/pointer.mjs, made once the runtime is up
 
   const Module = await createExecutor({
     print: (s) => onLog(s),
@@ -32,10 +37,11 @@ export async function startMac({ canvas, audio, disk, depth = 1, onLog = () => {
       canvas.width = width;
       canvas.height = height;
       image = null;
+      pointer?.resize(width, height);
     },
     wasmacYield(ms) {
       yields++;
-      pressYields++;
+      changeYields++;
       return new Promise((resolve) => {
         const done = () => { wake = null; resolve(); };
         if (ms <= 0) {
@@ -83,42 +89,48 @@ export async function startMac({ canvas, audio, disk, depth = 1, onLog = () => {
   }
   function nudge() { wake?.(); }
 
-  function release() {
-    if (!pendingRelease) return;
-    const wait = MIN_PRESS_MS - (performance.now() - pressAt);
-    if (pressYields < 1 || wait > 0) {
-      clearTimeout(releaseTimer);
-      releaseTimer = setTimeout(release, Math.max(wait, 8));
-      return;
+  // Each button change waits until the emulator has run since the previous
+  // one, so a program polling the button sees every change; a release also
+  // waits until its press has lasted MIN_PRESS_MS.
+  function pumpButtons() {
+    clearTimeout(buttonTimer);
+    while (buttons.length) {
+      const { down, at: [h, v] } = buttons[0];
+      const wait = down ? 0 : MIN_PRESS_MS - (performance.now() - pressAt);
+      if (changeYields < 1 || wait > 0) {
+        buttonTimer = setTimeout(pumpButtons, Math.max(wait, 8));
+        return;
+      }
+      buttons.shift();
+      Module._wasmac_mouse_button(down ? 1 : 0, h, v);
+      changeYields = 0;
+      if (down) pressAt = performance.now();
+      nudge();
     }
-    const [h, v] = pendingRelease;
-    pendingRelease = null;
-    Module._wasmac_mouse_button(0, h, v);
-    nudge();
   }
+
+  pointer = createPointer({
+    width: canvas.width, height: canvas.height, mode: pointerMode,
+    send(event) {
+      if (event.move) {
+        Module._wasmac_mouse_move(...event.move);
+        nudge();
+      } else {
+        buttons.push({ down: event.button === 'down', at: event.at });
+        pumpButtons();
+      }
+    },
+  });
 
   canvas.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
     audio?.unlock();
-    release();  // a pending release goes first
-    const [h, v] = macPoint(event);
-    Module._wasmac_mouse_button(1, h, v);
-    pressAt = performance.now();
-    pressYields = 0;
-    nudge();
+    pointer.down(macPoint(event), event.pointerType);
   });
-  canvas.addEventListener('pointermove', (event) => {
-    const [h, v] = macPoint(event);
-    Module._wasmac_mouse_move(h, v);
-    nudge();
-  });
-  const up = (event) => {
-    pendingRelease = macPoint(event);
-    release();
-  };
-  canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('pointermove', (event) => pointer.move(macPoint(event), event.pointerType));
+  canvas.addEventListener('pointerup', (event) => pointer.up(macPoint(event)));
+  canvas.addEventListener('pointercancel', () => pointer.cancel());
 
   const key = (down) => (event) => {
     const code = MAC_KEYS[event.code];
@@ -149,6 +161,7 @@ export async function startMac({ canvas, audio, disk, depth = 1, onLog = () => {
   return {
     Module,
     get yields() { return yields; },
+    pointer,
     // The disk as the emulator has it now, with whatever the game saved.
     readDisk: () => (disk ? FS.readFile(`/disks/${disk.name}`) : null),
     suspend: () => Module._wasmac_suspend(),

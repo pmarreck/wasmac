@@ -26,6 +26,12 @@ from that build.
 3. Tap "Play". The first application on the disk starts. Sound starts with
    that tap.
 
+"Touch" on the shelf chooses how a finger drives the Mac's pointer:
+Trackpad (drag to move the pointer from where it is, tap to click where you
+tap) or Direct (the pointer is under your finger, the button down while you
+touch). Trackpad suits games like Shufflepuck, whose paddle follows the
+pointer across the whole screen; Direct suits menus and dragging.
+
 The page keeps whatever the game writes to its disk, such as saved games and
 high scores, when the page is hidden or closed.
 

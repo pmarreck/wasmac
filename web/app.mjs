@@ -10,6 +10,14 @@ const list = document.getElementById('disks');
 const file = document.getElementById('file');
 const status = document.getElementById('status');
 
+// How touches drive the Mac's pointer (web/pointer.mjs), kept per device.
+const TOUCH_KEY = 'wasmac.touch';
+const touchMode = () => document.querySelector('#touch input:checked')?.value ?? 'trackpad';
+for (const input of document.querySelectorAll('#touch input')) {
+  input.checked = input.value === (localStorage.getItem(TOUCH_KEY) ?? 'trackpad');
+  input.addEventListener('change', () => localStorage.setItem(TOUCH_KEY, touchMode()));
+}
+
 const audio = new MacAudio();
 const state = { phase: 'shelf', disk: null, mac: null, log: [] };
 // For tests and debugging.
@@ -62,7 +70,7 @@ async function play_(name) {
   state.phase = 'playing';
   state.disk = name;
   state.mac = await startMac({
-    canvas, audio, disk: { name, bytes },
+    canvas, audio, disk: { name, bytes }, pointerMode: touchMode(),
     onLog: (line) => { state.log.push(line); if (state.log.length > 200) state.log.shift(); },
     onExit: () => { state.phase = 'exited'; keep().finally(() => location.reload()); },
   });

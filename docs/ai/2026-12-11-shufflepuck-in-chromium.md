@@ -105,3 +105,20 @@ presents frames at the same rates as before. A match against Eneg plays as
 before: the paddle follows the touch drag, and 550 sound buffers played with
 none dropped, the same count as the run before the change. Natively the
 emulator uses 0.2 s of CPU in 10 s of play, with one sleep per tick.
+
+## A point played
+
+With the paddle in the near zone, sweeping the pointer from the bottom of
+the screen to the top (in about a quarter of a second) strikes the puck: it
+crossed the center line toward Eneg, Eneg returned it, and when the paddle
+went back down too late, the scoreboard showed Eneg 1. Striking, the
+opponent's play and scoring all work in the browser.
+
+A sweep that stopped two thirds of the way up moved the paddle forward only
+to just short of the resting puck, with or without the mouse button held,
+and a click did not serve. The paddle's forward travel spans the pointer's
+whole vertical range: with direct touch, a strike is a swipe from the bottom
+of the screen to the top, with the finger across the view. That is what the
+touch-controls item has to solve; a trackpad-style mode (drag moves the
+pointer relative to where it is, with some gain; a tap clicks where it lands)
+lets the finger stay low.

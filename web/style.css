@@ -64,4 +64,15 @@ h1 { margin: 0; font-size: 2rem; letter-spacing: .04em; }
 }
 button.remove { background: #555; color: var(--ink); }
 #file { display: none; }
+#touch {
+  border: 1px solid #444;
+  border-radius: .6rem;
+  padding: .4rem .9rem .6rem;
+  display: flex;
+  gap: 1.2rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+#touch label { min-height: 44px; display: flex; align-items: center; gap: .4rem; }
+#touch small { opacity: .6; }
 #status { min-height: 1.2em; margin: 0; opacity: .8; }

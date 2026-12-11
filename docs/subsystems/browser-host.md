@@ -106,8 +106,17 @@ player's image to `/disks/<name>` and passes that path.
   MFS volumes, raw or in a DiskCopy 4.2 wrapper.
 - `host.mjs`: loads the runtime, paints the damaged rectangle once per
   animation frame, and turns pointer and key events into the exports above.
-  A press is held at least 60 ms and until the emulator has yielded once, so
-  a quick tap is not over before a program polling the button sees it.
+  Button changes reach the emulator in order, each after the emulator has
+  run since the previous one, and a press lasts at least 60 ms, so a program
+  polling the button sees a quick tap.
+- `pointer.mjs`: touches as the Mac's mouse, in two modes. Direct puts the
+  pointer under the finger with the button down while touching. Trackpad
+  moves the pointer by the finger's motion times a gain of 2 without
+  pressing, and a tap clicks where it lands; Shufflepuck maps the pointer's
+  whole vertical range onto the paddle's travel, so on a phone a strike is a
+  short swipe low on the screen instead of one across it. A mouse is always
+  direct. The player picks the mode on the shelf; touch defaults to
+  trackpad.
 - `audio.mjs`: Web Audio, unlocked in the first tap.
 - `keys.mjs`: browser key codes to Macintosh virtual key codes.
 - `service-worker.js`: the offline copy.
@@ -120,6 +129,7 @@ back to IndexedDB when it is hidden or closed.
 ### Tests
 
 - `checks.browser-smoke`: the runtime alone under Node draws a screen.
+- `checks.page-units`: `pointer.mjs` and the static server under Node.
 - `checks.browser-page`: the site in headless Chromium (`tests/browser/`):
   import, launch, a menu opened by a press, offline relaunch, and sound,
   with two redistributable disks from `nix build .#test-disk`: Executor's own

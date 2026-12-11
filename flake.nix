@@ -407,18 +407,21 @@
           # Browser application (no Apple ROM or System file) through the
           # real browser front end and draws a screen.  The output keeps a
           # screenshot as evidence.
-          # The static server: types, doubled slashes, and refusing paths
-          # outside the site.
-          static-server = pkgs.runCommand "wasmac-static-server-check" {
-            nativeBuildInputs = [ pkgs.nodejs ];
-          } ''
+          # The page's modules and the static server, under Node: the
+          # pointer modes (web/pointer.mjs), and the server's types, doubled
+          # slashes and refusals.
+          page-units = let
+            src = pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions [
+                ./tests/static-server.check.mjs ./scripts/static-server.mjs
+                ./tests/pointer.check.mjs ./web/pointer.mjs
+              ];
+            };
+          in pkgs.runCommand "wasmac-page-units" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"
-            node --test ${pkgs.lib.fileset.toSource {
-              root = ./.;
-              fileset = pkgs.lib.fileset.unions
-                [ ./tests/static-server.check.mjs ./scripts/static-server.mjs ];
-            }}/tests/static-server.check.mjs
+            node --test ${src}/tests/static-server.check.mjs ${src}/tests/pointer.check.mjs
             touch "$out"
           '';
 
