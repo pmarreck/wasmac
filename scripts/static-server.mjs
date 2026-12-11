@@ -21,9 +21,11 @@ const TYPES = {
 export function serve(root, { host = '127.0.0.1', port = 0 } = {}) {
   root = normalize(resolve(root));
   const server = createServer(async (request, response) => {
+    // The path as the request line gives it: parsing it as a URL would
+    // read a leading "//" as the start of a host name.
     let path;
     try {
-      path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+      path = decodeURIComponent(request.url.split(/[?#]/)[0]);
     } catch {
       response.writeHead(400).end();
       return;
