@@ -578,10 +578,18 @@ set(util_sources
 
 source_group(Util FILES ${util_sources})
 
-set(debug_sources
-    debug/mon_debugger.h
-    debug/mon_debugger.cpp
-)
+if(EXECUTOR_DEBUGGER)
+    set(debug_sources
+        debug/mon_debugger.h
+        debug/mon_debugger.cpp
+    )
+else()
+    # Without cxmon there is no debugger (base::Debugger::instance stays null).
+    set(debug_sources
+        debug/mon_debugger.h
+        debug/no_debugger.cpp
+    )
+endif()
 
 source_group(Debugger FILES ${debug_sources})
 
@@ -689,7 +697,10 @@ target_link_libraries(romlib lmdb)
 
 target_link_libraries(romlib executor-tracy)
 
-target_link_libraries(romlib Threads::Threads syn68k PowerCore mon)
+target_link_libraries(romlib Threads::Threads syn68k PowerCore)
+if(EXECUTOR_DEBUGGER)
+    target_link_libraries(romlib mon)
+endif()
 
 target_link_libraries(romlib Boost::filesystem)  # mxe doesn't like this
 if(EXECUTOR_CONTROL_SOCKET)

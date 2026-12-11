@@ -61,7 +61,7 @@ host pointers, so a bad guest address is a host `SIGSEGV` (see
 host address back to a guest address and reports the guest PC, registers, and
 last trap. The guest PC comes from `syn68k_current_pc()`, which is only available
 when instruction tracking (`syn68k_track_pc`) is enabled — this also records a
-per-block synthetic-offset→guest-address table. When disabled, behaviour is a
+per-block synthetic-offset→guest-address table. When disabled, behavior is a
 normal host crash.
 
 ### Source Files
@@ -114,9 +114,10 @@ OS errors to `mpw_errno` codes.
 
 ## Design Notes / Gotchas
 
-- **GPL licensing**: cxmon is GPL v2+. Builds that include cxmon (`-DEXECUTOR_INCLUDE_CXMON=ON`)
-  produce a GPL-licensed binary. Release builds intended for distribution under a
-  different licence must exclude cxmon at configure time.
+- **GPL licensing**: cxmon is GPL v2+, so a binary that links it is GPL-licensed.
+  `-DEXECUTOR_DEBUGGER=OFF` leaves cxmon out: `src/debug/no_debugger.cpp` replaces
+  `mon_debugger.cpp`, `base::Debugger::instance` stays null, and `--break` and
+  `--debug-cmd` only warn. The browser build always leaves it out.
 - **Debugger overhead in release**: `base::Debugger::instance` is checked on every
   trap dispatch. Keep it a simple pointer comparison; do not add logic to the null-check
   path.

@@ -92,7 +92,17 @@ add_subdirectory(syn68k)
 # No PowerPC interpreter: the CPU state Executor's code is written against
 # (src/powercore-stub/PowerCore.h).
 add_subdirectory(src/powercore-stub)
-add_subdirectory(cxmon)
+# cxmon, the debugger behind --break and --debug-cmd, is GPL 2 or later, so
+# a binary that links it is GPL. The browser build leaves it out, so the
+# runtime the site serves keeps Executor's own MIT license.
+if(EMSCRIPTEN)
+    set(EXECUTOR_DEBUGGER OFF CACHE BOOL "" FORCE)
+else()
+    option(EXECUTOR_DEBUGGER "Build the cxmon debugger (GPL 2 or later)" ON)
+endif()
+if(EXECUTOR_DEBUGGER)
+    add_subdirectory(cxmon)
+endif()
 add_subdirectory(src)
 if(EMSCRIPTEN)
     # A cross build runs its generator programs on the build machine.

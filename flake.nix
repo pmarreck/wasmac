@@ -266,8 +266,8 @@
 
         # The licenses of what the runtime (executor.wasm) is built from, for
         # the site: Executor and its submodules, Boost, and Emscripten's C and
-        # C++ libraries. cxmon is GPL 2 or later, so the runtime is
-        # distributed under the GPL: the notice names where its source is.
+        # C++ libraries. The browser build leaves out cxmon, the GPL debugger
+        # (EXECUTOR_DEBUGGER), so none of them is copyleft.
         runtimeLicenses = pkgs.runCommand "wasmac-runtime-licenses" { } ''
           mkdir -p "$out"
           em=${pkgs.emscripten}/share/emscripten
@@ -276,7 +276,6 @@
             section() { printf '\n==== %s\n\n' "$1"; cat "$2"; }
             section "Executor 2000 (Abacus Research & Development; Wolfgang Thaller)" ${./COPYING}
             section "syn68k, the 68k recompiler" ${./syn68k/COPYING}
-            section "cxmon, the debugger (GPL 2 or later)" ${./cxmon/COPYING}
             section "multiversal, the generated trap interfaces" ${./multiversal/COPYING}
             section "CMakeRC, the compiled-in resources" ${./cmrc/LICENSE.txt}
             section "LMDB" ${./lmdb/libraries/liblmdb/LICENSE}

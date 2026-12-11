@@ -54,8 +54,9 @@ MIT-Style license, see COPYING.
 
 The cxmon monitor, on which Executor's new built-in debugger is based,
 is released under GPL v2+, so you are essentially bound by the GPL's terms
-for all of Executor; however, cxmon is an optional component, which can easily
-be removed should a non-copyleft version of Executor be needed.
+for all of Executor; however, cxmon is an optional component: configure with
+`-DEXECUTOR_DEBUGGER=OFF` for a non-copyleft Executor without the debugger.
+The browser build always leaves it out.
 
 Credits
 -------

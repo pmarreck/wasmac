@@ -554,7 +554,10 @@ int main(int argc, char **argv)
             set_refresh_rate(ROMlib_refresh);
 
             InitMonDebugger();
-            base::Debugger::instance->setBreakOnProcessEntry(breakOnProcessStart);
+            if(base::Debugger::instance)
+                base::Debugger::instance->setBreakOnProcessEntry(breakOnProcessStart);
+            else if(breakOnProcessStart)
+                fprintf(stderr, "executor: this build has no debugger; --break ignored\n");
             RunDebuggerCommands(debugCommands);
 
             /* Start the control socket only now: its existence means the

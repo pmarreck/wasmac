@@ -342,7 +342,7 @@ Events flow inward through `IEventListener` / `EventSink`. The front-end calls m
 
 ## 11. Debugger — cxmon Integration
 
-`cxmon/` is a git submodule containing a command-line monitor/debugger originally from the Basilisk II emulator, licensed under GPL v2+. This makes the combined binary GPL-licensed. There is currently no configure-time switch to exclude it: `add_subdirectory(cxmon)` in the top-level `CMakeLists.txt` is unconditional, so producing a non-copyleft binary requires editing the build.
+`cxmon/` is a git submodule containing a command-line monitor/debugger originally from the Basilisk II emulator, licensed under GPL v2+. This makes a binary that links it GPL-licensed. The CMake option `EXECUTOR_DEBUGGER` (on by default, forced off for the browser build) controls it: off, cxmon is not built, `src/debug/no_debugger.cpp` stands in for `mon_debugger.cpp`, and `base::Debugger::instance` stays null, which every caller allows (`--break` and `--debug-cmd` only warn). The browser runtime is therefore under Executor's MIT license, and the site check refuses a runtime that contains cxmon.
 
 The debugger (`src/debug/mon_debugger.cpp`) implements the `base::Debugger` interface. It is invoked when:
 - a trap's `breakpoint` flag is set (via `Entrypoint::breakpoint`),
@@ -363,7 +363,7 @@ The top-level `CMakeLists.txt` enforces out-of-source builds (in-source builds a
 |--------|----------|
 | `syn68k` | 68K recompiler (submodule) |
 | `src/powercore-stub` | PowerPC CPU state without an interpreter (upstream's PowerCore submodule is not used) |
-| `cxmon` | Debugger (submodule, GPL v2+) |
+| `cxmon` | Debugger (submodule, GPL v2+; left out with `-DEXECUTOR_DEBUGGER=OFF`, as in the browser build) |
 | `lmdb` / `lmdbxx` | LMDB storage engine and its C++ wrapper (submodules) |
 | `cmrc` (`resources`) | CMakeRC resource bundle |
 | `executor`, `executor-<front-end>` | Emulator binaries |

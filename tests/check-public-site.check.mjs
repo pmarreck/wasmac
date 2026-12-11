@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findPlayerData, missingNotices } from '../scripts/check-public-site.mjs';
+import { copyleftIn, findPlayerData, missingNotices } from '../scripts/check-public-site.mjs';
 
 const library = new URL('../web/library.mjs', import.meta.url);
 
@@ -64,14 +64,21 @@ test('refuses a folder that is not a built site', async () => {
 test('a site must carry the license notices of what it ships', async () => {
   const root = await site();
   await writeFile(join(root, 'unpack.wasm'), new Uint8Array(16));
-  assert.deepEqual(await missingNotices(root), [
-    'licenses.txt (the runtime is under the GPL through cxmon)',
-    'unpack-licenses.txt (for unpack.wasm)',
-  ]);
-  await writeFile(join(root, 'licenses.txt'), 'Executor\n==== cxmon\nsome other license\n');
+  const notices = 'licenses.txt (the notices of Executor and what its runtime is built from)';
+  assert.deepEqual(await missingNotices(root), [notices, 'unpack-licenses.txt (for unpack.wasm)']);
+  await writeFile(join(root, 'licenses.txt'), '==== Boost\nBoost Software License\n');
   await writeFile(join(root, 'unpack-licenses.txt'), 'MIT\n');
-  assert.deepEqual(await missingNotices(root), ['licenses.txt (the runtime is under the GPL through cxmon)'],
-                   'a notice without the GPL text is not enough');
-  await writeFile(join(root, 'licenses.txt'), 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991\n');
+  assert.deepEqual(await missingNotices(root), [notices], "a notice without Executor's is not enough");
+  await writeFile(join(root, 'licenses.txt'), 'Copyright 1986-2004 Abacus Research & Development, Inc.\n');
   assert.deepEqual(await missingNotices(root), []);
+});
+
+test('a runtime with cxmon, the GPL debugger, in it is refused', async () => {
+  const root = await site();
+  assert.deepEqual(await copyleftIn(root), []);
+  const runtime = new Uint8Array(4096).fill(7);
+  runtime.set(new TextEncoder().encode('Unterminated character constant'), 1000);
+  await writeFile(join(root, 'executor.wasm'), runtime);
+  assert.deepEqual(await copyleftIn(root),
+                   ['executor.wasm contains cxmon, the GPL debugger (build it with EXECUTOR_DEBUGGER off)']);
 });

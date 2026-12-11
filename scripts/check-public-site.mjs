@@ -3,8 +3,8 @@
 // library.mjs), a file named like a disk image, archive or ROM, or a disks
 // folder. The site is published on the web; players' disks stay on their
 // devices. It also refuses a site without the license notices of the
-// software it ships. The Nix site build runs this, so such a site is never
-// built.
+// software it ships, or whose runtime contains cxmon, Executor's GPL
+// debugger. The Nix site build runs this, so such a site is never built.
 //
 // usage: node scripts/check-public-site.mjs SITE_DIR
 
@@ -46,16 +46,30 @@ export async function findPlayerData(site) {
 }
 
 // The license notices the site lacks, each named with why it is needed;
-// empty when it has them all. The runtime links cxmon (GPL 2 or later), so
-// its notice must carry the GPL's text.
+// empty when it has them all.
 export async function missingNotices(site) {
   const read = (name) => readFile(join(site, name), 'utf8').catch(() => null);
   const missing = [];
-  if (!(await read('licenses.txt'))?.includes('GNU GENERAL PUBLIC LICENSE'))
-    missing.push('licenses.txt (the runtime is under the GPL through cxmon)');
+  if (!(await read('licenses.txt'))?.includes('Abacus Research & Development'))
+    missing.push('licenses.txt (the notices of Executor and what its runtime is built from)');
   if (await stat(join(site, 'unpack.wasm')).catch(() => null) && (await read('unpack-licenses.txt')) === null)
     missing.push('unpack-licenses.txt (for unpack.wasm)');
   return missing;
+}
+
+// cxmon, Executor's debugger, is GPL 2 or later: a runtime that links it is
+// GPL. The browser build leaves it out (EXECUTOR_DEBUGGER), so the runtime
+// keeps Executor's MIT license. This message of cxmon's command parser is in
+// no other part of the runtime.
+const CXMON = 'Unterminated character constant';
+
+// Why the site's runtime may not be published under the licenses its notice
+// names, one reason each; empty when it may.
+export async function copyleftIn(site) {
+  const runtime = await readFile(join(site, 'executor.wasm')).catch(() => null);
+  return runtime?.includes(CXMON)
+    ? ['executor.wasm contains cxmon, the GPL debugger (build it with EXECUTOR_DEBUGGER off)']
+    : [];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -76,4 +90,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error('A public site must carry the license notices of the software it ships.');
     process.exit(1);
   }
+  const copyleft = await copyleftIn(site);
+  for (const reason of copyleft) console.error(reason);
+  if (copyleft.length) process.exit(1);
 }

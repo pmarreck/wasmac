@@ -87,6 +87,8 @@ mixing guest and host types is a compile error) do **not** need Retro68.
   `-DFRONT_ENDS=headless` builds only the headless front-end.
 - `-DTWENTYFOUR=YES` — 24-bit addressing (≈4 MB RAM, no PPC support).
 - `-DNO_STATIC_BOOST=ON` — force dynamic Boost linkage.
+- `-DEXECUTOR_DEBUGGER=OFF` — build without cxmon, the GPL debugger (always off
+  for the browser).
 
 ## Running
 
@@ -198,9 +200,10 @@ witness (always `nullptr`): two conventions can share one signature
 - **Guest/host mixing** is the most common source of byte-order bugs. A
   `GuestWrapper` type error means you are mixing forbidden types.
 - **cxmon is GPL v2+**, so a binary built with it is effectively GPL-licensed.
-  There is currently **no configure-time option** to exclude it —
-  `add_subdirectory(cxmon)` is unconditional — so a non-copyleft build requires
-  editing the build.
+  `-DEXECUTOR_DEBUGGER=OFF` leaves it out (no debugger: `--break` and
+  `--debug-cmd` only warn). The browser build always leaves it out, so the
+  browser runtime and the site keep Executor's own MIT license; the site
+  check refuses a runtime that contains cxmon.
 - **24-bit addressing** (`-DTWENTYFOUR=YES`) is off by default and changes memory
   assumptions; consult `src/mman/` before writing code that assumes either mode.
 - **Submodules are required.** CMake aborts if `syn68k/` is missing.
