@@ -110,3 +110,23 @@ test('refuses a damaged or encrypted entry, and says why', async () => {
 test('a file that is neither a disk nor an archive holds no disks', async () => {
   assert.deepEqual(await findDisks('notes.txt', new TextEncoder().encode('just text').buffer), []);
 });
+
+test('a Mac zip\'s AppleDouble companions give its files their Finder information and resource forks', async () => {
+  const { appleDouble } = await import('../web/appledouble.mjs');
+  const { findContents } = await import('../web/archive.mjs');
+  const fourCC = (s) => Uint8Array.from([...s].map((c) => c.charCodeAt(0)));
+  const resource = Uint8Array.from([9, 8, 7, 6]);
+  const companion = new Uint8Array(appleDouble({ type: fourCC('APPL'), creator: fourCC('GaMe'), flags: 0x100, resource }));
+  const archive = zip([
+    { name: 'Game/App', data: new Uint8Array(0), method: 0 },
+    { name: '__MACOSX/Game/._App', data: companion },
+    { name: 'Game/Data/Level', data: new TextEncoder().encode('level') },
+    { name: 'Game/.DS_Store', data: new TextEncoder().encode('junk') },
+  ]);
+  const { disks, files } = await findContents('game.zip', archive.buffer);
+  assert.equal(disks.length, 0);
+  assert.deepEqual(files.map((f) => f.path), ['Game/App', 'Game/Data/Level']);
+  assert.deepEqual([...files[0].type], [...fourCC('APPL')]);
+  assert.deepEqual([...files[0].resource], [9, 8, 7, 6]);
+  assert.equal(files[1].resource.length, 0);
+});

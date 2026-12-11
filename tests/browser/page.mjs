@@ -4,8 +4,9 @@
 // 1. The page loads without errors and its service worker takes control.
 // 2. The server offers the disk (scripts/static-server.mjs, `disks`), and
 //    a tap on it under "On this server" stores it on the device. It also
-//    offers the tone disk in a StuffIt archive, which a tap unpacks with
-//    the site's unpack.wasm and stores.
+//    offers a StuffIt archive of the tone application's files, with no
+//    disk in it: a tap unpacks it with the site's unpack.wasm, and the
+//    runtime makes a disk of the files (web/diskbuild.mjs).
 // 3. Playing it launches the application from the disk: the screen draws.
 // 4. A click on the menu bar opens a menu: input reaches the guest. Then
 //    Command-N from a hardware keyboard opens the Browser's New Folder
@@ -17,10 +18,12 @@
 //    DiskCopy 4.2 image with tag data inside a zip, through the page's file
 //    input: the page finds it, stores the raw volume, the application
 //    starts, and sound it writes to the old Sound Driver reaches Web Audio.
+//    Then the disk made of the archive's files plays the tone too: the
+//    application kept its type, creator and resource fork.
 // 7. ?screen=640x480&depth=8 on the address starts the Mac with that
 //    screen, as color games need.
 //
-// usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK TONE_SIT OUT_DIR
+// usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK TONE_APP_SIT OUT_DIR
 
 import { copyFile, mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -82,7 +85,7 @@ function zipOf(name, data) {
   return Buffer.concat([local, fileName, body, central, fileName, end]);
 }
 
-// The folder of disks the server offers: the test disk, and the tone disk
+// The folder of disks the server offers: the test disk, and the tone files
 // in a StuffIt archive.
 const offered = await mkdtemp(join(tmpdir(), 'wasmac-offered-'));
 for (const path of [disk, toneSit]) await copyFile(path, join(offered, basename(path)));
@@ -163,10 +166,13 @@ try {
   check(JSON.stringify(await offeredNames()) === JSON.stringify([`Add ${basename(toneSit)}`]),
         'a disk on the device is no longer offered');
   await page.evaluate(`document.querySelector('#offered-disks .add').click()`);
+  const madeName = `${basename(toneSit, '.sit')}.dsk`;
   const unpacked = await until(() => page.evaluate(`document.getElementById('status').textContent`),
-                               (text) => /Wasmac Tone|StuffIt/.test(text), 'the StuffIt archive is unpacked', 30000)
+                               (text) => /^Added|StuffIt|could not|holds no/.test(text),
+                               'a disk is made of the StuffIt archive\'s files', 60000)
     .catch((error) => error.message);
-  check(/Added wasmac-tone\.dsk \(HFS volume “Wasmac Tone”\)/.test(unpacked), `added from a StuffIt archive: ${unpacked}`);
+  check(unpacked === `Added ${madeName} (HFS volume “${basename(toneSit, '.sit')}”).`,
+        `a disk made of the files in a StuffIt archive: ${unpacked}`);
 
   const importDisk = async (path) => {
     const { root } = await page.cdp('DOM.getDocument');
@@ -259,22 +265,33 @@ try {
   const name = 'wasmac-tone.dc42';
   await writeFile(join(out, 'wasmac-tone.zip'), zipOf(name, diskCopy(tone)));
   await importDisk(join(out, 'wasmac-tone.zip'));
-  const button = await until(() => page.evaluate(`(() => {
-    const b = [...document.querySelectorAll('#disks .play')].find((b) => b.getAttribute('aria-label') === 'Play ${name}');
-    if (!b) return null;
-    const r = b.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  })()`), Boolean, 'the tone disk is listed', 30000);
-  for (const type of ['mousePressed', 'mouseReleased'])
-    await page.cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...button });
-  const heard = await page.wait(`wasmac.audio.running && wasmac.audio.played >= 20`, 'the tone plays', 60000)
-    .then(() => true, () => false);
-  const audio = await page.evaluate(`({ played: wasmac.audio.played, dropped: wasmac.audio.dropped,
-    running: wasmac.audio.running })`);
-  check(heard, `a tap starts audio and the tone plays: ${JSON.stringify(audio)}`);
+  // A real tap on a disk's floppy, then the tone from its application.
+  const tapAndListen = async (diskName) => {
+    const button = await until(() => page.evaluate(`(() => {
+      const b = [...document.querySelectorAll('#disks .play')].find((b) => b.getAttribute('aria-label') === 'Play ${diskName}');
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`), Boolean, `${diskName} is listed`, 30000);
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await page.cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...button });
+    const heard = await page.wait(`wasmac.audio.running && wasmac.audio.played >= 20`, 'the tone plays', 60000)
+      .then(() => true, () => false);
+    const audio = await page.evaluate(`({ played: wasmac.audio.played, dropped: wasmac.audio.dropped,
+      running: wasmac.audio.running })`);
+    return { heard, audio };
+  };
+  const fromZip = await tapAndListen(name);
+  check(fromZip.heard, `a tap starts audio and the tone plays: ${JSON.stringify(fromZip.audio)}`);
   const stored = await page.evaluate(`import(new URL('library.mjs', location.href).href).then(async ({ loadDisk }) =>
     (await loadDisk('${name}')).byteLength)`);
   check(stored === tone.length, `the DiskCopy image is stored as its ${tone.length}-byte volume: ${stored}`);
+
+  // The disk made of the archive's files in step 2 plays the same tone.
+  await page.navigate(server.url);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
+  const fromFiles = await tapAndListen(madeName);
+  check(fromFiles.heard, `the disk made of the archive's files plays the tone: ${JSON.stringify(fromFiles.audio)}`);
 
   // 7. A larger color screen, from the address.
   await page.navigate(`${server.url}?screen=640x480&depth=8`);

@@ -1,27 +1,46 @@
 // The disks inside a player's download. People find classic Mac games as
 // bare disk images, or inside archives (zip, StuffIt), sometimes one inside
-// another. findDisks looks through all of that on the device; nothing is
+// another, and often as the game's own files with no disk at all.
+// findContents looks through all of that on the device; nothing is
 // uploaded.
 
 import { identifyDisk } from './library.mjs';
+import { parseAppleDouble } from './appledouble.mjs';
 
 const MAX_DEPTH = 4;  // archives inside archives, at most this deep
 
-// [{name, kind, volumeName, volume}] for every disk in the file `name` with
-// contents `bytes` (an ArrayBuffer), in the order they appear. Empty when
-// it holds none. Rejects, naming the entry, when an archive is damaged or
-// encrypted.
-export async function findDisks(name, bytes, depth = 0) {
+// What the file `name` with contents `bytes` (an ArrayBuffer) holds:
+// {disks: [{name, kind, volumeName, volume}], files: [{path, data, type,
+// creator, flags, resource}]}. Disks are every disk image found; files are
+// the other files of the archives, with their folders in `path` and their
+// Finder information and resource forks where the archive kept them, ready
+// to make a disk of (web/diskbuild.mjs). Rejects, naming the entry, when an
+// archive is damaged or encrypted.
+export async function findContents(name, bytes, depth = 0, mac = null) {
   const disk = identifyDisk(bytes);
-  if (disk) return [{ name: baseName(name), ...disk }];
-  if (depth >= MAX_DEPTH) return [];
-  const reader = READERS.find((r) => r.recognizes(bytes));
-  if (!reader) return [];
-  const found = [];
-  for (const entry of await reader.entries(bytes))
-    found.push(...await findDisks(entry.name, await entry.bytes(), depth + 1));
+  if (disk) return { disks: [{ name: baseName(name), ...disk }], files: [] };
+  const reader = depth < MAX_DEPTH && READERS.find((r) => r.recognizes(bytes));
+  if (!reader) {
+    // A file of an archive, not a disk or an archive itself.
+    if (depth === 0 || baseName(name) === '.DS_Store') return { disks: [], files: [] };
+    return { disks: [], files: [{ path: name, data: bytes, ...(mac ?? NO_FINDER_INFO) }] };
+  }
+  const found = { disks: [], files: [] };
+  for (const entry of await reader.entries(bytes)) {
+    const inner = await findContents(entry.name, await entry.bytes(), depth + 1, await entry.mac?.() ?? null);
+    found.disks.push(...inner.disks);
+    found.files.push(...inner.files);
+  }
   return found;
 }
+
+// Just the disks: [{name, kind, volumeName, volume}].
+export async function findDisks(name, bytes) {
+  return (await findContents(name, bytes)).disks;
+}
+
+const NO_FINDER_INFO = Object.freeze({ type: new Uint8Array(4), creator: new Uint8Array(4), flags: 0,
+                                       resource: new Uint8Array(0) });
 
 const baseName = (path) => path.split('/').filter(Boolean).pop() ?? path;
 
@@ -37,15 +56,16 @@ function zipEnd(view) {
   return -1;
 }
 
-// Entries worth looking into: files, without the folders and the
-// AppleDouble companions (__MACOSX/, ._name) that Mac zips carry.
+// Entries worth looking into: files, without the folders. The AppleDouble
+// companions Mac zips carry (__MACOSX/Folder/._Name, or ._Name beside the
+// file) give their files' Finder information and resource forks.
 function zipEntries(bytes) {
   const view = new DataView(bytes);
   const end = zipEnd(view);
   if (end < 0) throw new Error('This zip file is damaged: it has no directory.');
   const count = view.getUint16(end + 10, true);
   let at = view.getUint32(end + 16, true);
-  const entries = [];
+  const entries = [], companions = new Map();
   for (let i = 0; i < count; i++) {
     if (at + 46 > bytes.byteLength || view.getUint32(at, true) !== ZIP_CENTRAL)
       throw new Error('This zip file is damaged: its directory is cut short.');
@@ -59,9 +79,20 @@ function zipEntries(bytes) {
     const local = view.getUint32(at + 42, true);
     const name = new TextDecoder().decode(new Uint8Array(bytes, at + 46, nameLength));
     at += 46 + nameLength + extra;
+    if (name.endsWith('/')) continue;
+    const read = () => zipEntryBytes(bytes, view, { name, flags, method, crc, packed, size, local });
     const base = baseName(name);
-    if (name.endsWith('/') || name.startsWith('__MACOSX/') || base.startsWith('._')) continue;
-    entries.push({ name, bytes: () => zipEntryBytes(bytes, view, { name, flags, method, crc, packed, size, local }) });
+    if (base.startsWith('._')) {
+      const folder = name.replace(/^__MACOSX\//, '').slice(0, -base.length);
+      companions.set(folder + base.slice(2), read);
+      continue;
+    }
+    if (name.startsWith('__MACOSX/')) continue;
+    entries.push({ name, bytes: read });
+  }
+  for (const entry of entries) {
+    const companion = companions.get(entry.name);
+    if (companion) entry.mac = async () => parseAppleDouble(await companion());
   }
   return entries;
 }
@@ -159,16 +190,24 @@ async function sitEntries(bytes) {
   try {
     if (view.getUint32(block + 4, true) !== 0)
       throw new Error(`This StuffIt archive could not be opened: ${text(block + 8, total - 8)}.`);
+    // Each file: path, type, creator, flags, data fork, resource fork.
     const entries = [];
+    const bytesAt = (from, length) => new Uint8Array(x.memory.buffer.slice(from, from + length));
     let at = block + 12;
     for (let i = view.getUint32(block + 8, true); i > 0; i--) {
-      const nameLength = view.getUint32(at, true);
-      const name = text(at + 4, nameLength);
-      at += 4 + nameLength;
-      const size = view.getUint32(at, true);
-      const data = x.memory.buffer.slice(at + 4, at + 4 + size);
-      at += 4 + size;
-      entries.push({ name, bytes: async () => data });
+      const pathLength = view.getUint32(at, true);
+      const name = text(at + 4, pathLength);
+      at += 4 + pathLength;
+      const type = bytesAt(at, 4), creator = bytesAt(at + 4, 4), flags = view.getUint32(at + 8, true);
+      at += 12;
+      const dataLength = view.getUint32(at, true);
+      const data = x.memory.buffer.slice(at + 4, at + 4 + dataLength);
+      at += 4 + dataLength;
+      const resourceLength = view.getUint32(at, true);
+      const resource = bytesAt(at + 4, resourceLength);
+      at += 4 + resourceLength;
+      const mac = { type, creator, flags, resource };
+      entries.push({ name, bytes: async () => data, mac: async () => mac });
     }
     return entries;
   } finally {

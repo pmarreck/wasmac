@@ -1,6 +1,7 @@
 #include "browser.h"
 #include "browser_sound.h"
 
+#include <file/hostdisk.h>
 #include <prefs/prefs.h>
 #include <sound/sounddriver.h>
 #include <time/syncint.h>
@@ -8,6 +9,8 @@
 #include <emscripten.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <string>
 #include <chrono>
 
 using namespace Executor;
@@ -206,5 +209,33 @@ EMSCRIPTEN_KEEPALIVE void wasmac_quit()
 {
     if(instance)
         instance->listener()->requestQuit();
+}
+
+/* Makes an HFS image at `image`, named `volumeName`, holding the file or
+ * folder at `source` in the runtime's file system (folders with everything
+ * in them; resource forks and Finder information from AppleDouble
+ * companions). For a runtime whose main has not run: the page makes a fresh
+ * one for this. Executor starts for file work the first time. Returns 0, or
+ * 1 with the reason on stderr. */
+EMSCRIPTEN_KEEPALIVE int wasmac_make_disk(const char *image, const char *volumeName, const char *source)
+{
+    static bool started = false;
+    char stackMarker;  // see initForFileWork
+    try
+    {
+        if(!started)
+        {
+            Executor::initForFileWork(&stackMarker);
+            started = true;
+        }
+        Executor::makeDisk(image, volumeName, { source },
+                           [](const std::string &path) { std::printf("%s\n", path.c_str()); });
+        return 0;
+    }
+    catch(const std::exception &error)
+    {
+        std::fprintf(stderr, "wasmac_make_disk: %s\n", error.what());
+        return 1;
+    }
 }
 }

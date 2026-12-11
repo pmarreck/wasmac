@@ -298,8 +298,11 @@
           node ${./scripts/make-tone-app.mjs} tone
           ${self'.packages.headless}/bin/executor-tool mkdisk \
             "$out/wasmac-tone.dsk" "Wasmac Tone" "$PWD/tone/Wasmac Tone"
-          # The tone disk in a StuffIt archive (method 13).
-          ${makeSit}/bin/make-sit "$out/wasmac-tone.sit" "$out/wasmac-tone.dsk"
+          # The tone application's files, not a disk, in a StuffIt archive
+          # (method 13), as games are often found; the page makes a disk of
+          # them. make-sit takes its resource fork and Finder information
+          # from the AppleDouble companion beside it.
+          ${makeSit}/bin/make-sit "$out/wasmac-tone-app.sit" "$PWD/tone/Wasmac Tone"
         '';
         # The browser tests and the static server they share with the
         # tailnet service.
@@ -437,6 +440,8 @@
 
           # The page in headless Chromium, end to end: add the test disk the
           # server offers, and the tone disk it offers in a StuffIt archive,
+          # make a disk of the tone application's files from a StuffIt
+          # archive the server offers (and later play it and hear it),
           # play the test disk, click a menu, press Command-N and the key
           # pad's keys, turn the screen over and back (paused, then
           # running), play it again offline (with
@@ -453,7 +458,7 @@
             mkdir -p "$HOME"
             status=0
             node ${browserTestSource}/tests/browser/page.mjs ${site} ${testDisk}/wasmac-test.dsk \
-              ${testDisk}/wasmac-tone.dsk ${testDisk}/wasmac-tone.sit "$out" > result.txt || status=$?
+              ${testDisk}/wasmac-tone.dsk ${testDisk}/wasmac-tone-app.sit "$out" > result.txt || status=$?
             cat result.txt
             [ "$status" = 0 ] || exit "$status"
             cp result.txt "$out/"
@@ -463,7 +468,10 @@
           # pointer modes (web/pointer.mjs), which files are disks and the
           # volume each yields (web/library.mjs), the disks found inside
           # archives (web/archive.mjs), the public site's check for player
-          # data, and the server's types, doubled slashes and refusals.
+          # data, and the server's types, doubled slashes and refusals; the
+          # AppleDouble companions the page writes and reads
+          # (web/appledouble.mjs), and the names of disks made of files
+          # (web/diskbuild.mjs).
           page-units = let
             src = pkgs.lib.fileset.toSource {
               root = ./.;
@@ -475,6 +483,8 @@
                 ./tests/archive.check.mjs ./web/archive.mjs
                 ./tests/keyboard.check.mjs ./web/keyboard.mjs
                 ./tests/prefs.check.mjs ./web/prefs.mjs
+                ./tests/appledouble.check.mjs ./web/appledouble.mjs
+                ./tests/diskbuild.check.mjs ./web/diskbuild.mjs
               ];
             };
           in pkgs.runCommand "wasmac-page-units" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
@@ -483,7 +493,8 @@
             node --test ${src}/tests/static-server.check.mjs ${src}/tests/pointer.check.mjs \
               ${src}/tests/library.check.mjs ${src}/tests/check-public-site.check.mjs \
               ${src}/tests/archive.check.mjs ${src}/tests/keyboard.check.mjs \
-              ${src}/tests/prefs.check.mjs
+              ${src}/tests/prefs.check.mjs ${src}/tests/appledouble.check.mjs \
+              ${src}/tests/diskbuild.check.mjs
             touch "$out"
           '';
 
@@ -524,7 +535,7 @@
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
-                ./tests/sit.check.mjs ./web/archive.mjs ./web/library.mjs
+                ./tests/sit.check.mjs ./web/archive.mjs ./web/library.mjs ./web/appledouble.mjs
               ];
             };
           in pkgs.runCommand "wasmac-stuffit-check" { nativeBuildInputs = [ pkgs.nodejs ]; } ''

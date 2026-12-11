@@ -21,7 +21,7 @@ from that build.
 
 1. Open the site (it must be served over HTTPS, or from `localhost`, for the
    offline copy to install).
-2. "Add a disk image…" and choose a raw HFS or MFS image (`.dsk`, `.img`,
+2. "Add a disk" and choose a raw HFS or MFS image (`.dsk`, `.img`,
    `.image`), such as an 800K floppy image of exactly 819,200 bytes, or a
    DiskCopy 4.2 image. The page stores the raw volume: it removes a DiskCopy
    header and tag data, which Executor cannot mount around. It also looks
@@ -33,6 +33,13 @@ from that build.
    [stuffit](https://github.com/benletchford/stuffit-rs) crate (MIT or
    Apache-2.0); the site ships the licenses of the crates it is built from
    as `unpack-licenses.txt`.
+
+   Many games are archived as their own files, with no disk image. Then the
+   page makes a disk of them, named after their one folder or else the
+   archive: Executor's own disk maker (`src/file/hostdisk.cpp`, which
+   `executor-tool mkdisk` also uses) runs in a runtime of its own, with each
+   file's resource fork and Finder information taken from the archive (a
+   StuffIt entry's own, or a Mac zip's `__MACOSX/._Name` companions).
 3. Tap the disk's floppy. The first application on the disk starts. Sound
    starts with that tap.
 

@@ -8,9 +8,12 @@
 //! `unpack_sit`, reads the result block it returns, and gives both back with
 //! `unpack_free`. A result block holds little-endian u32 fields: its own
 //! total length, then a status. Status 1: an error message (UTF-8) fills the
-//! rest. Status 0: an entry count, then for each file a name length, the
-//! name (UTF-8, without its folders), a data fork length and the data fork.
-//! Folders themselves are left out.
+//! rest. Status 0: an entry count, then for each file:
+//!   path length, path (UTF-8, its folders joined by '/'),
+//!   file type and creator (4 bytes each, as the Finder has them),
+//!   Finder flags (u32, from the file's u16),
+//!   data fork length, data fork, resource fork length, resource fork.
+//! Folders themselves are left out; their names are in the paths.
 
 use stuffit::SitArchive;
 
@@ -48,15 +51,30 @@ fn push(out: &mut Vec<u8>, value: usize) {
     out.extend_from_slice(&(value as u32).to_le_bytes());
 }
 
-/// (name without its folders, decompressed data fork) for each file, or a
-/// message naming what could not be read.
-fn files(archive: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+/// One file of an archive, decompressed.
+struct File {
+    path: String,
+    file_type: [u8; 4],
+    creator: [u8; 4],
+    flags: u16,
+    data: Vec<u8>,
+    resource: Vec<u8>,
+}
+
+/// Every file in the archive, or a message naming what could not be read.
+fn files(archive: &[u8]) -> Result<Vec<File>, String> {
     let parsed = SitArchive::parse_auto(archive).map_err(|e| e.to_string())?;
     let mut files = Vec::new();
     for entry in parsed.entries.iter().filter(|e| !e.is_folder) {
-        let name = entry.name.rsplit(['/', ':']).next().unwrap_or(&entry.name).to_string();
-        let (data, _resource) = entry.decompressed_forks().map_err(|e| format!("{name}: {e}"))?;
-        files.push((name, data));
+        let (data, resource) = entry.decompressed_forks().map_err(|e| format!("{}: {e}", entry.name))?;
+        files.push(File {
+            path: entry.name.clone(),
+            file_type: entry.file_type,
+            creator: entry.creator,
+            flags: entry.finder_flags,
+            data,
+            resource,
+        });
     }
     Ok(files)
 }
@@ -67,11 +85,16 @@ fn result_block(archive: &[u8]) -> Vec<u8> {
         Ok(files) => {
             push(&mut out, 0);
             push(&mut out, files.len());
-            for (name, data) in files {
-                push(&mut out, name.len());
-                out.extend_from_slice(name.as_bytes());
-                push(&mut out, data.len());
-                out.extend_from_slice(&data);
+            for file in files {
+                push(&mut out, file.path.len());
+                out.extend_from_slice(file.path.as_bytes());
+                out.extend_from_slice(&file.file_type);
+                out.extend_from_slice(&file.creator);
+                push(&mut out, file.flags as usize);
+                push(&mut out, file.data.len());
+                out.extend_from_slice(&file.data);
+                push(&mut out, file.resource.len());
+                out.extend_from_slice(&file.resource);
             }
         }
         Err(message) => {

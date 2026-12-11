@@ -8,5 +8,5 @@ if(EMSCRIPTEN)
         browser_sound.cpp
     )
     target_include_directories(front-end-browser PUBLIC .)
-    target_link_libraries(front-end-browser syn68k romlib)
+    target_link_libraries(front-end-browser syn68k romlib hostdisk)
 endif()

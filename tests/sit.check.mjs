@@ -98,3 +98,26 @@ test('refuses a cut-off archive, and still opens the next one', async () => {
   await assert.rejects(findDisks('cut.sit', archive.slice(0, archive.byteLength / 2)), /StuffIt/);
   assert.deepEqual(summary(await findDisks('whole.sit', archive)), ['One.dsk: One', 'Two.img: Two']);
 });
+
+test('an archive of an application keeps its type, creator, flags and resource fork', async () => {
+  const { appleDouble } = await import('../web/appledouble.mjs');
+  const { findContents } = await import('../web/archive.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'sit-app-'));
+  const resource = Uint8Array.from({ length: 777 }, (_, i) => (i * 7) & 0xff);
+  const fourCC = (s) => Uint8Array.from([...s].map((c) => c.charCodeAt(0)));
+  await writeFile(join(dir, 'Game'), new Uint8Array(0));
+  await writeFile(join(dir, '._Game'), new Uint8Array(appleDouble({ type: fourCC('APPL'), creator: fourCC('GaMe'),
+                                                                    flags: 0x2000, resource })));
+  await writeFile(join(dir, 'Read Me'), 'notes');
+  const out = join(dir, 'game.sit');
+  execFileSync(MAKE_SIT, [out, join(dir, 'Game'), join(dir, 'Read Me')]);
+  const { disks, files } = await findContents('game.sit', asBuffer(await readFile(out)));
+  assert.equal(disks.length, 0);
+  assert.deepEqual(files.map((f) => f.path), ['Game', 'Read Me']);
+  const game = files[0];
+  assert.deepEqual([...game.type], [...fourCC('APPL')]);
+  assert.deepEqual([...game.creator], [...fourCC('GaMe')]);
+  assert.equal(game.flags, 0x2000);
+  assert.deepEqual([...game.resource], [...resource]);
+  assert.equal(game.data.byteLength, 0);
+});

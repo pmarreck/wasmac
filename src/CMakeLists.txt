@@ -776,7 +776,7 @@ if(TARGET executor-browser)
         -sEXPORT_ES6=1
         -sEXPORT_NAME=createExecutor
         -sENVIRONMENT=web,worker,node
-        -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAPU8,HEAPU32)
+        -sEXPORTED_RUNTIME_METHODS=FS,callMain,ccall,HEAPU8,HEAPU32)
     set_target_properties(executor-browser PROPERTIES
         OUTPUT_NAME executor SUFFIX .mjs)
 endif()

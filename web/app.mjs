@@ -3,8 +3,9 @@
 
 import { startMac } from './host.mjs';
 import { MacAudio } from './audio.mjs';
-import { deleteDisk, freeName, listDisks, loadDisk, saveDisk } from './library.mjs';
-import { findDisks } from './archive.mjs';
+import { deleteDisk, freeName, identifyDisk, listDisks, loadDisk, saveDisk } from './library.mjs';
+import { findContents } from './archive.mjs';
+import { buildDisk, volumeNameFor } from './diskbuild.mjs';
 import { createKeypad } from './keypad.mjs';
 import { createPrefs, screenFor } from './prefs.mjs';
 import { diskTile, floppy, labelName, offeredTile } from './shelf.mjs';
@@ -92,19 +93,21 @@ file.addEventListener('change', async () => {
 });
 
 // Stores every disk in the file `name` (a disk image, or an archive holding
-// some) on this device, as the raw volumes Executor mounts. A disk named
-// like one already here gets a new name rather than replacing it, so the
-// games saved on the one here survive.
+// some) on this device, as the raw volumes Executor mounts. An archive of a
+// game's files, with no disk image in it, becomes one disk holding them. A
+// disk named like one already here gets a new name rather than replacing
+// it, so the games saved on the one here survive.
 async function addDisk(name, bytes) {
-  let disks;
+  let disks, files;
   try {
-    disks = await findDisks(name, bytes);
+    ({ disks, files } = await findContents(name, bytes));
+    if (disks.length === 0 && files.length > 0) disks = [await diskOfFiles(name, files)];
   } catch (error) {
     say(error.message);
     return;
   }
   if (disks.length === 0) {
-    say(`${name} holds no Macintosh disk image (HFS or MFS).`);
+    say(`${name} holds no Macintosh disk image (HFS or MFS) and no Mac files.`);
     return;
   }
   const taken = new Set((await listDisks()).map((disk) => disk.name));
@@ -117,6 +120,17 @@ async function addDisk(name, bytes) {
   }
   say(`Added ${added.join(', ')}.`);
   showShelf();
+}
+
+// A disk made of an archive's files, by Executor in a runtime of its own.
+async function diskOfFiles(name, files) {
+  const volumeName = volumeNameFor(name, files);
+  say(`Making a disk of the ${files.length} files in ${name}…`);
+  const { default: createExecutor } = await import('./executor.mjs');
+  const image = await buildDisk({ createExecutor, volumeName, files });
+  const disk = identifyDisk(image);
+  if (!disk) throw new Error(`The disk made of the files in ${name} did not come out right.`);
+  return { name: `${volumeName}.dsk`, ...disk };
 }
 
 // The library's Settings dialog: how this device plays.
