@@ -13,3 +13,7 @@ CMakeSettings.json
 result
 .direnv
 compile_commands.json
+
+# Local application imports and compatibility fixtures
+/.local/
+/inbox/
