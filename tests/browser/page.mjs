@@ -1,0 +1,153 @@
+// The Wasmac page in headless Chromium, end to end, with redistributable
+// data only: a disk image holding Executor's own 68k Browser application.
+//
+// 1. The page loads without errors and its service worker takes control.
+// 2. Importing the disk through the page's file input stores it.
+// 3. Playing it launches the application from the disk: the screen draws.
+// 4. A click on the menu bar opens a menu: input reaches the guest.
+// 5. Offline, the page reloads from its service worker and plays the
+//    stored disk again.
+// 6. A tap plays the tone disk (scripts/make-tone-app.mjs): sound the guest
+//    writes to the old Sound Driver reaches Web Audio.
+//
+// usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK OUT_DIR
+
+import { writeFile, mkdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { launchChromium, until } from './chromium.mjs';
+import { serve } from './serve.mjs';
+
+const [site, disk, toneDisk, out] = process.argv.slice(2);
+if (!site || !disk || !toneDisk || !out) {
+  console.error('usage: page.mjs SITE_DIR DISK TONE_DISK OUT_DIR');
+  process.exit(2);
+}
+await mkdir(out, { recursive: true });
+
+const server = await serve(resolve(site));
+const browser = await launchChromium();
+let failed = false;
+let page = null;
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) failed = true;
+};
+
+try {
+  page = await browser.page('', { width: 1100, height: 760, mobile: false });
+
+  // The canvas, as {width, height, pixels: [r,g,b,a,...]} sampled rows.
+  const screen = () => page.evaluate(`(() => {
+    const c = document.getElementById('screen');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    return { width: c.width, height: c.height, data: Array.from(d.data) };
+  })()`);
+  const colors = (s, top = 0, bottom = s.height) => {
+    const seen = new Set();
+    for (let y = top; y < bottom; y++)
+      for (let x = 0; x < s.width; x += 3) {
+        const i = (y * s.width + x) * 4;
+        seen.add((s.data[i] << 16) | (s.data[i + 1] << 8) | s.data[i + 2]);
+      }
+    return seen.size;
+  };
+  const differs = (a, b, top, bottom) => {
+    for (let y = top; y < bottom; y++)
+      for (let x = 0; x < a.width; x++) {
+        const i = (y * a.width + x) * 4;
+        if (a.data[i] !== b.data[i]) return true;
+      }
+    return false;
+  };
+  const capture = async (name) => {
+    const url = await page.evaluate(`document.getElementById('screen').toDataURL('image/png')`);
+    await writeFile(join(out, name), Buffer.from(url.split(',')[1], 'base64'));
+  };
+  const play = async () => {
+    await page.evaluate(`document.querySelector('#disks .play').click()`);
+    await page.wait(`wasmac.state.mac && wasmac.state.mac.yields > 20`, 'the Mac starts', 60000);
+    // The application has drawn its menu bar and window.
+    return until(screen, (s) => s.width === 512 && colors(s, 0, 20) >= 2 && colors(s) >= 2,
+                 'the screen draws', 60000);
+  };
+
+  // 1. Load; the service worker takes control after one reload.
+  await page.navigate(server.url);
+  await page.wait(`document.readyState === 'complete' && !!globalThis.wasmac`, 'the page loads');
+  await page.wait(`navigator.serviceWorker.ready.then(() => true)`, 'the service worker installs');
+  await page.navigate(server.url);
+  await page.wait(`!!navigator.serviceWorker.controller && document.readyState === 'complete' && !!globalThis.wasmac`,
+                  'the service worker controls the loaded page');
+  check(true, 'page loads; service worker controls it');
+
+  // 2. Import.
+  const importDisk = async (path) => {
+    const { root } = await page.cdp('DOM.getDocument');
+    const { nodeId } = await page.cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#file' });
+    await page.cdp('DOM.setFileInputFiles', { nodeId, files: [resolve(path)] });
+  };
+  await importDisk(disk);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'the disk is listed');
+  const status = await page.evaluate(`document.getElementById('status').textContent`);
+  check(/HFS volume “Wasmac Test”/.test(status), `import: ${status}`);
+
+  // 3. Play.
+  const drawn = await play();
+  await capture('launched.png');
+  check(drawn.width === 512 && drawn.height === 342, 'the application draws a 512 x 342 screen');
+
+  // 4. Click "File" in the menu bar; its menu covers part of the screen.
+  const box = await page.evaluate(`(() => { const r = document.getElementById('screen').getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const at = (h, v) => ({ x: box.x + (h + 0.5) * box.w / 512, y: box.y + (v + 0.5) * box.h / 342 });
+  const before = await screen();
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...at(40, 9) });
+  const opened = await until(screen, (s) => differs(before, s, 20, 120), 'the File menu opens', 20000)
+    .then(() => true, () => false);
+  await capture('menu.png');
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...at(40, 9) });
+  check(opened, 'a press on the menu bar opens a menu');
+
+  // 5. Offline: reload from the service worker and play the stored disk.
+  await page.cdp('Network.emulateNetworkConditions',
+                 { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await page.navigate(server.url);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'offline: the stored disk is listed', 30000);
+  const again = await play().then(() => true, () => false);
+  await capture('offline.png');
+  check(again, 'offline: the page reloads and plays the stored disk');
+
+  // 6. Sound: import the tone disk and tap its button, a real gesture, as
+  // browsers require before audio may start.
+  await page.navigate(server.url);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
+  await importDisk(toneDisk);
+  const name = toneDisk.split('/').pop();
+  const button = await until(() => page.evaluate(`(() => {
+    const b = [...document.querySelectorAll('#disks .play')].find((b) => b.textContent === 'Play ${name}');
+    if (!b) return null;
+    const r = b.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`), Boolean, 'the tone disk is listed', 30000);
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await page.cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...button });
+  const heard = await page.wait(`wasmac.audio.running && wasmac.audio.played >= 20`, 'the tone plays', 60000)
+    .then(() => true, () => false);
+  const audio = await page.evaluate(`({ played: wasmac.audio.played, dropped: wasmac.audio.dropped,
+    running: wasmac.audio.running })`);
+  check(heard, `a tap starts audio and the tone plays: ${JSON.stringify(audio)}`);
+
+  check(browser.errors.length === 0, `no page errors${browser.errors.length ? ': ' + browser.errors.join('; ') : ''}`);
+} catch (error) {
+  console.log(`FAIL ${error.message}`);
+  failed = true;
+  // What the page said, for diagnosis.
+  const said = await page?.evaluate(`({ status: document.getElementById('status')?.textContent,
+    phase: globalThis.wasmac?.state.phase, log: globalThis.wasmac?.state.log.slice(-20) })`).catch((e) => e.message);
+  console.log('page state:', JSON.stringify(said, null, 1));
+  if (browser.errors.length) console.log('page errors:', browser.errors.join('\n'));
+} finally {
+  await browser.close();
+  await server.close();
+}
+process.exit(failed ? 1 : 0);

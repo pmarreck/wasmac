@@ -1,0 +1,68 @@
+// Plays a disk image in the built site under headless Chromium, moving the
+// mouse over the screen and saving what the canvas shows: for checking a game
+// by eye. The disk is the player's own and stays local; nothing here is a
+// committed test.
+//
+// usage: CHROMIUM=path node scripts/chromium-play.mjs SITE_DIR DISK OUT_DIR [SECONDS]
+
+import { writeFile, mkdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { launchChromium } from '../tests/browser/chromium.mjs';
+import { serve } from '../tests/browser/serve.mjs';
+
+const [site, disk, out, seconds = '30'] = process.argv.slice(2);
+if (!site || !disk || !out) {
+  console.error('usage: chromium-play.mjs SITE_DIR DISK OUT_DIR [SECONDS]');
+  process.exit(2);
+}
+await mkdir(out, { recursive: true });
+
+const server = await serve(resolve(site));
+const browser = await launchChromium({ flags: ['--autoplay-policy=no-user-gesture-required'] });
+try {
+  const page = await browser.page('', { width: 1100, height: 760, mobile: false });
+  await page.navigate(server.url);
+  await page.wait(`document.readyState === 'complete' && !!globalThis.wasmac`, 'page', 30000);
+
+  // Import the disk through the page's own file input.
+  const { root } = await page.cdp('DOM.getDocument');
+  const { nodeId } = await page.cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#file' });
+  await page.cdp('DOM.setFileInputFiles', { nodeId, files: [resolve(disk)] });
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'import', 30000);
+  console.log(await page.evaluate(`document.getElementById('status').textContent`));
+
+  await page.evaluate(`document.querySelector('#disks .play').click()`);
+  await page.wait(`wasmac.state.mac && wasmac.state.mac.yields > 5`, 'start', 60000);
+  const box = await page.evaluate(`(() => { const r = document.getElementById('screen').getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+
+  const capture = async (name) => {
+    const url = await page.evaluate(`document.getElementById('screen').toDataURL('image/png')`);
+    await writeFile(join(out, name), Buffer.from(url.split(',')[1], 'base64'));
+  };
+  const mouse = (type, h, v) => page.cdp('Input.dispatchMouseEvent', {
+    type, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1,
+    x: box.x + (h + 0.5) * box.w / 512, y: box.y + (v + 0.5) * box.h / 342,
+  });
+
+  const started = Date.now();
+  let shot = 0;
+  while (Date.now() - started < Number(seconds) * 1000) {
+    const t = (Date.now() - started) / 1000;
+    // Sweep the mouse in a slow figure eight over the lower screen.
+    await mouse('mouseMoved', 256 + 180 * Math.sin(t), 250 + 60 * Math.sin(2 * t));
+    if (Math.floor(t) % 5 === 0 && Math.floor(t) / 5 >= shot) {
+      await capture(`frame-${String(shot).padStart(2, '0')}.png`);
+      shot++;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const stats = await page.evaluate(`({ yields: wasmac.state.mac.yields, phase: wasmac.state.phase,
+    audioPlayed: wasmac.audio.played, audioDropped: wasmac.audio.dropped,
+    audioRunning: wasmac.audio.running, log: wasmac.state.log.slice(-15) })`);
+  console.log(JSON.stringify(stats, null, 1));
+  if (browser.errors.length) console.log('page errors:', browser.errors);
+} finally {
+  await browser.close();
+  await server.close();
+}

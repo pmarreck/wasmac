@@ -222,10 +222,34 @@
             runHook postInstall
           '';
         };
+        # The page: web/ with the runtime, icons and the service worker's
+        # list of files (scripts/package-site.mjs).
+        site = pkgs.runCommand "wasmac-site" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+          node ${./scripts/package-site.mjs} "$out" ${browserRuntime} ${./web}
+        '';
+
+        # Redistributable disks for tests, made with executor-tool mkdisk:
+        # Executor's own 68k Browser application (MIT), and Wasmac Tone, a
+        # tiny application written by scripts/make-tone-app.mjs that plays a
+        # tone through the old Sound Driver.
+        testDisk = pkgs.runCommand "wasmac-test-disk" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+          export HOME="$TMPDIR/home"
+          mkdir -p "$HOME" "$out"
+          # Executor unpacks its System Folder, Browser included, on start.
+          ${self'.packages.headless}/bin/executor-tool volumes > /dev/null
+          ${self'.packages.headless}/bin/executor-tool mkdisk \
+            "$out/wasmac-test.dsk" "Wasmac Test" \
+            "$HOME/.executor/System Folder/Browser"
+          node ${./scripts/make-tone-app.mjs} tone
+          ${self'.packages.headless}/bin/executor-tool mkdisk \
+            "$out/wasmac-tone.dsk" "Wasmac Tone" "$PWD/tone/Wasmac Tone"
+        '';
       in {
         packages = {
           boost-wasm = boostWasm;
           browser-runtime = browserRuntime;
+          inherit site;
+          test-disk = testDisk;
 
           default = pkgs.stdenv.mkDerivation {
             name = "executor2000";
@@ -314,7 +338,7 @@
         # `./test` builds every check.  The sandbox gives the tests a private
         # HOME, so they cannot write into the user's ~/.executor.
         checks = {
-          # The inherited native suite.  Tests labelled xfail are known
+          # The inherited native suite.  Tests labeled xfail are known
           # upstream failures, excluded as upstream CI excludes them.
           native-tests = self'.packages.headless.overrideAttrs (old: {
             name = "executor2000-native-tests";
@@ -327,6 +351,25 @@
               runHook postCheck
             '';
           });
+
+          # The page in headless Chromium, end to end: import the test disk,
+          # play it, click a menu, play it again offline, then play the tone
+          # disk and hear it.  The output keeps the screenshots.
+          browser-page = pkgs.runCommand "wasmac-browser-page" {
+            nativeBuildInputs = [ pkgs.nodejs ];
+            CHROMIUM = pkgs.lib.getExe pkgs.chromium;
+            FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+          } ''
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME"
+            cp -r ${./tests/browser} tests
+            status=0
+            node tests/page.mjs ${site} ${testDisk}/wasmac-test.dsk \
+              ${testDisk}/wasmac-tone.dsk "$out" > result.txt || status=$?
+            cat result.txt
+            [ "$status" = 0 ] || exit "$status"
+            cp result.txt "$out/"
+          '';
 
           # The browser runtime under Node: Executor boots its own 68k
           # Browser application (no Apple ROM or System file) through the

@@ -2,3 +2,4 @@
 # check; this list names the ones a push requires.
 checks.x86_64-linux.native-tests
 checks.x86_64-linux.browser-smoke
+checks.x86_64-linux.browser-page

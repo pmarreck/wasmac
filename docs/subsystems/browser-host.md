@@ -97,6 +97,42 @@ An application argument that names a disk image runs the application on it
 searched breadth first from the root, is launched. The page writes the
 player's image to `/disks/<name>` and passes that path.
 
+## The page
+
+`web/` is the page, as plain ES modules with no build step:
+
+- `app.mjs`: the shelf of the player's disks and the launch.
+- `library.mjs`: disks in IndexedDB, on the device only; recognizes HFS and
+  MFS volumes, raw or in a DiskCopy 4.2 wrapper.
+- `host.mjs`: loads the runtime, paints the damaged rectangle once per
+  animation frame, and turns pointer and key events into the exports above.
+  A press is held at least 60 ms and until the emulator has yielded once, so
+  a quick tap is not over before a program polling the button sees it.
+- `audio.mjs`: Web Audio, unlocked in the first tap.
+- `keys.mjs`: browser key codes to Macintosh virtual key codes.
+- `service-worker.js`: the offline copy.
+
+`scripts/package-site.mjs` assembles the site (`nix build .#site`): the page,
+the runtime, generated icons, and the service worker's cache name and file
+list. The game writes its saves to its own disk; the page copies the disk
+back to IndexedDB when it is hidden or closed.
+
+### Tests
+
+- `checks.browser-smoke`: the runtime alone under Node draws a screen.
+- `checks.browser-page`: the site in headless Chromium (`tests/browser/`):
+  import, launch, a menu opened by a press, offline relaunch, and sound,
+  with two redistributable disks from `nix build .#test-disk`: Executor's own
+  Browser application, and Wasmac Tone, a 68k application written by
+  `scripts/make-tone-app.mjs` that plays a tone through the old Sound Driver.
+  A silent application schedules no audio buffers, so the sound step
+  distinguishes sound from silence.
+- `scripts/chromium-play.mjs` plays a local disk in Chromium and saves frames,
+  for checking a game by eye; it is not a committed test.
+
+`executor-tool mkdisk IMAGE NAME FILE...` makes an HFS image from host files,
+resource forks and Finder information included.
+
 ## Platform differences
 
 - Files live in Emscripten's in-memory file system. `LocalVolume` uses the
