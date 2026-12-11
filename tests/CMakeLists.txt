@@ -42,6 +42,8 @@ set(NATIVE_TEST_SOURCES
         diskimageapp.cpp
         # The old Sound Driver, driven through its mixer entry point.
         sound_legacy.cpp
+        # Animated palette entries; changes the screen's depth.
+        palettemgr.cpp
         prefs_config_names.cpp
         tickspin.cpp
         syncint.cpp

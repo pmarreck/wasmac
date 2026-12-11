@@ -4,7 +4,9 @@
 // committed test.
 //
 // usage: CHROMIUM=path node scripts/chromium-play.mjs SITE_DIR DISK OUT_DIR [SECONDS]
-//        (WASMAC_QUERY, such as screen=640x480&depth=8, goes on the page's address)
+//        (WASMAC_QUERY, such as screen=640x480&depth=8, goes on the page's address;
+//        WASMAC_APP, a program's path on the disk, answers the page when it
+//        asks which of several to run)
 
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -34,6 +36,20 @@ try {
   console.log(await page.evaluate(`document.getElementById('status').textContent`));
 
   await page.evaluate(`document.querySelector('#disks .play').click()`);
+  await page.wait(`(wasmac.state.mac && wasmac.state.mac.yields > 0) || document.getElementById('program-dialog').open`,
+                  'start', 60000);
+  if (await page.evaluate(`document.getElementById('program-dialog').open`)) {
+    const programs = await page.evaluate(`[...document.querySelectorAll('#program-list .program')].map((b) => b.dataset.path)`);
+    const wanted = process.env.WASMAC_APP;
+    if (!wanted || !programs.includes(wanted)) {
+      console.log(`The disk holds several programs; set WASMAC_APP to one of:\n  ${programs.join('\n  ')}`);
+      process.exitCode = 2;
+      throw new Error(wanted ? `no program ${wanted} on this disk` : 'WASMAC_APP is not set');
+    }
+    await page.evaluate(`[...document.querySelectorAll('#program-list .program')]
+      .find((b) => b.dataset.path === ${JSON.stringify(wanted)}).click()`);
+    console.log(`running ${wanted}`);
+  }
   await page.wait(`wasmac.state.mac && wasmac.state.mac.yields > 5`, 'start', 60000);
   const box = await page.evaluate(`(() => { const c = document.getElementById('screen'), r = c.getBoundingClientRect();
     return { x: r.left, y: r.top, w: r.width, h: r.height, width: c.width, height: c.height }; })()`);
