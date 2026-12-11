@@ -52,12 +52,14 @@ waited, for example in WaitNextEvent):
 
 ## Problems found along the way
 
-- `--logtraps` stops logging after a synchronous Sound Driver write: the
-  logger logs only at nesting depth 1, and something during the write's wait
-  for interrupts leaves the depth raised. A tone application writing
-  synchronously in a loop logged its first write and then nothing, while
-  tracing in the driver showed every write completing at the right rate. Do
-  not count traps with `--logtraps` across such waits.
+- `--logtraps` seemed to stop logging after a synchronous Sound Driver
+  write. It was not the logger: the program had hung. The native timer wait
+  called `sigsuspend` while SIGALRM was unblocked, so a one-shot timer signal
+  that arrived just before the wait was lost and the synchronous write never
+  completed. Logging slowed the host enough to open the window (two to four
+  writes per 8 s run instead of 15). Fixed in commit 67d8530f: block the
+  signal, check for a pending interrupt, then `sigsuspend`; six logged runs
+  then all completed 15 writes.
 - Per-creator configuration files were looked up under the creator's bytes
   swapped on little-endian hosts (`4b435550.ecf` for `PUCK`). Fixed to look
   up `5055434b.ecf` first and still read the old name.
