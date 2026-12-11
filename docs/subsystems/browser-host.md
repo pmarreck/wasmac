@@ -90,6 +90,13 @@ start more than 250 ms ahead; silent buffers are not scheduled. The context
 is created and resumed inside the first tap or click, as iPhone Safari
 requires.
 
+## Disk images
+
+An application argument that names a disk image runs the application on it
+(`src/file/diskimageapp.cpp`): the image is mounted and its first `APPL`,
+searched breadth first from the root, is launched. The page writes the
+player's image to `/disks/<name>` and passes that path.
+
 ## Platform differences
 
 - Files live in Emscripten's in-memory file system. `LocalVolume` uses the

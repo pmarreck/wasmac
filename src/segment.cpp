@@ -31,6 +31,7 @@
 #include <rsys/paths.h>
 #include <util/macstrings.h>
 #include <rsys/keyboard.h>
+#include <file/diskimageapp.h>
 
 #include <ctype.h>
 #include <algorithm>
@@ -49,7 +50,12 @@ using namespace Executor;
 
 static Boolean argv_to_appfile(const char *uname, AppFile *ap)
 {
-    auto spec = cmdlinePathToFSSpec(uname);
+    /* A disk image stands for the application on it. */
+    std::optional<FSSpec> spec;
+    if(fs::is_regular_file(fs::path(uname)))
+        spec = applicationOnDiskImage(uname);
+    if(!spec)
+        spec = cmdlinePathToFSSpec(uname);
 
     if(!spec)
         return false;
@@ -287,7 +293,7 @@ void Executor::C_LoadSeg(INTEGER segno)
     INTEGER taboff, nentries, savenentries;
     GUEST<int16_t> *ptr, *saveptr;
 
-    LM(ResLoad) = -1; /* CricketDraw III's behaviour suggested this */
+    LM(ResLoad) = -1; /* CricketDraw III's behavior suggested this */
     newcode = GetResource("CODE"_4, segno);
     HLock(newcode);
     taboff = ((GUEST<INTEGER> *)*newcode)[0];

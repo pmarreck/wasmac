@@ -217,6 +217,8 @@ set(file_sources
     file/volume.h
 
     file/fileMisc.cpp
+    file/diskimageapp.h
+    file/diskimageapp.cpp
     file/fileHighlevel.cpp  file/fileUnimplemented.cpp
     file/volume.cpp
     
@@ -745,6 +747,10 @@ foreach(FRONT_END ${BUILT_FRONT_ENDS})
         BUNDLE DESTINATION .)
 
 endforeach()
+
+# The HFS volume formatter, for tools and tests; the emulator does not use it.
+add_library(mkvol STATIC mkvol/mkvol.h mkvol/mkvol_internal.h mkvol/mkvol.cpp)
+target_link_libraries(mkvol romlib)
 
 if(TARGET executor-browser)
     # The page instantiates the runtime as an ES module factory and calls

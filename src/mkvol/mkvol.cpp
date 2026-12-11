@@ -24,8 +24,11 @@
 #define write _write /* Yahoo! "_" needed for "binary" output */
 #endif
 
+#include <ExMacTypes.h>
 #include "mkvol_internal.h"
 #include "mkvol.h"
+
+using namespace Executor;  /* "FNDR"_4 and the GUEST types */
 
 #if !defined(static)
 
@@ -331,7 +334,7 @@ write_catalog(info_t *infop)
     char buf[SECSIZE];
     btnode *btp;
     catkey *catkeyp;
-    unsigned short *offsets;
+    Executor::GUEST<uint16_t> *offsets;  /* big-endian, like the nodes */
     directoryrec *dirp;
     threadrec *threadp;
     filerec *filep;
@@ -341,7 +344,7 @@ write_catalog(info_t *infop)
     fill_btblock0(infop, catalog);
 
     /* we use a negative offset */
-    offsets = (unsigned short *)(buf + sizeof(buf));
+    offsets = (Executor::GUEST<uint16_t> *)(buf + sizeof(buf));
 
     btp = (btnode *)buf;
     btp->ndFLink = 0;

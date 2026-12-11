@@ -38,6 +38,8 @@ endfunction()
 
 set(NATIVE_TEST_SOURCES
         files_internal.cpp guestvalues.cpp cpu.cpp
+        # A disk image as the application argument.
+        diskimageapp.cpp
         # The old Sound Driver, driven through its mixer entry point.
         sound_legacy.cpp
         sane.cpp
@@ -106,7 +108,8 @@ else()
     set(GOOGLETEST_VERSION 1.9.0)
     add_subdirectory(googletest/googletest)
     
-    target_link_libraries(tests gtest romlib)
+    # mkvol formats the HFS images diskimageapp.cpp launches from.
+    target_link_libraries(tests gtest romlib mkvol)
     target_compile_definitions(tests PRIVATE -DEXECUTOR)
     target_compile_definitions(tests PRIVATE EXECUTOR_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
     if(CMAKE_COMPILER_IS_GNUCXX)
