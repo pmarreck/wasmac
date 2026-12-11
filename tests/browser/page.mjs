@@ -179,7 +179,7 @@ try {
                                (text) => /^Added|StuffIt|could not|holds no/.test(text),
                                'a disk is made of the StuffIt archive\'s files', 60000)
     .catch((error) => error.message);
-  check(unpacked === `Added ${madeName} (HFS volume “${basename(toneSit, '.sit')}”).`,
+  check(unpacked === `Added ${madeName} (HFS volume “Macintosh HD”).`,
         `a disk made of the files in a StuffIt archive: ${unpacked}`);
 
   const importDisk = async (path) => {

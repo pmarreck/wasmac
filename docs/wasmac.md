@@ -39,8 +39,12 @@ from that build.
    build refuses a site without these notices.
 
    Many games are archived as their own files, with no disk image. Then the
-   page makes a disk of them, named after their one folder or else the
-   archive: Executor's own disk maker (`src/file/hostdisk.cpp`, which
+   page makes a disk of them, as an installed game sits: a hard disk named
+   "Macintosh HD" with the game's folder on it (their one folder, or one
+   named after the archive), shown on the shelf by the folder's name. The
+   volume is not named after the game, because a game that refuses to run
+   from its original floppy recognizes the floppy by its name (Hellcats Over
+   the Pacific does). Executor's own disk maker (`src/file/hostdisk.cpp`, which
    `executor-tool mkdisk` also uses) runs in a runtime of its own, with each
    file's resource fork and Finder information taken from the archive (a
    StuffIt entry's own, or a Mac zip's `__MACOSX/._Name` companions).

@@ -5,7 +5,7 @@ import { startMac } from './host.mjs';
 import { MacAudio } from './audio.mjs';
 import { deleteDisk, freeName, identifyDisk, listDisks, loadDisk, saveDisk } from './library.mjs';
 import { findContents } from './archive.mjs';
-import { buildDisk, volumeNameFor } from './diskbuild.mjs';
+import { buildDisk, diskNameFor } from './diskbuild.mjs';
 import { createKeypad } from './keypad.mjs';
 import { createPrefs, screenFor } from './prefs.mjs';
 import { diskTile, floppy, labelName, offeredTile } from './shelf.mjs';
@@ -125,13 +125,13 @@ async function addDisk(name, bytes) {
 
 // A disk made of an archive's files, by Executor in a runtime of its own.
 async function diskOfFiles(name, files) {
-  const volumeName = volumeNameFor(name, files);
+  const diskName = diskNameFor(name, files);
   say(`Making a disk of the ${files.length} files in ${name}…`);
   const { default: createExecutor } = await import('./executor.mjs');
-  const image = await buildDisk({ createExecutor, volumeName, files });
+  const image = await buildDisk({ createExecutor, name: diskName, files });
   const disk = identifyDisk(image);
   if (!disk) throw new Error(`The disk made of the files in ${name} did not come out right.`);
-  return { name: `${volumeName}.dsk`, ...disk };
+  return { name: `${diskName}.dsk`, ...disk };
 }
 
 // The library's Settings dialog: how this device plays.
