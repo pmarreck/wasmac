@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Incremental Emscripten build of the browser runtime for local iteration.
 # `nix build .#browser-runtime` is the canonical, pinned build.  This mirrors
-# the tracked tree (with submodules) into .local/wasm/tree, applies
-# patches/<submodule>/*.patch there, and builds in .local/wasm/build.  Files
-# are only rewritten when their content changes, so rebuilds stay incremental.
+# the tracked tree (with submodules) into .local/wasm/tree and builds in
+# .local/wasm/build.  Files are only rewritten when their content changes, so
+# rebuilds stay incremental.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -13,12 +13,6 @@ mkdir -p "$work" "$tree"
 
 boost=$(nix build --no-link --print-out-paths .#boost-wasm)
 
-# Files the patch series change, as paths relative to the repository root.
-patched=$(for p in patches/*/*.patch; do
-  sub=${p#patches/}; sub=${sub%%/*}
-  sed -n 's|^+++ b/||p' "$p" | sed "s|^|$sub/|"
-done | sort -u)
-
 # Tracked and untracked-but-not-ignored files, then every submodule's
 # tracked files (gitlinks themselves are directories, so they are skipped).
 list_sources() {
@@ -27,27 +21,10 @@ list_sources() {
     'git ls-files -z | while IFS= read -r -d "" f; do printf "%s/%s\0" "$displaypath" "$f"; done'
 }
 
-# Mirror them, except the files the patches change.
+# Mirror them.
 list_sources \
   | while IFS= read -r -d '' f; do [ -f "$f" ] && printf '%s\0' "$f"; done \
-  | grep -zvxF -f <(printf '%s\n' "$patched") \
   | rsync -a --from0 --files-from=- ./ "$tree/"
-
-# Patch pristine copies in a scratch area; install only what changed.
-scratch=$(mktemp -d)
-trap 'command rm -rf "$scratch"' EXIT
-for f in $patched; do
-  mkdir -p "$scratch/$(dirname "$f")"
-  cp "$f" "$scratch/$f"
-done
-for p in patches/*/*.patch; do
-  sub=${p#patches/}; sub=${sub%%/*}
-  patch -d "$scratch/$sub" -p1 --quiet < "$p"
-done
-for f in $patched; do
-  mkdir -p "$tree/$(dirname "$f")"
-  cmp -s "$scratch/$f" "$tree/$f" || cp "$scratch/$f" "$tree/$f"
-done
 
 export EM_CACHE="$work/emcache"
 mkdir -p "$EM_CACHE"

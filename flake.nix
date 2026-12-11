@@ -18,7 +18,7 @@
       perSystem = { config, self', inputs', pkgs, system, ... }:
       let
         # What the builds read: the CMake tree, its sources and resources,
-        # the submodules and their patches.  Docs, the plan, the browser
+        # and the submodules.  Docs, the plan, the browser
         # shell and its tests are left out, so editing them does not rebuild
         # the emulator.
         emulatorFiles = pkgs.lib.fileset.unions [
@@ -26,7 +26,6 @@
           # CPack reads these at configure time.
           ./README.md ./COPYING
           ./syn68k ./cxmon ./lmdb ./lmdbxx ./cmrc ./multiversal
-          ./patches
         ];
         buildSource = pkgs.lib.fileset.toSource {
           root = ./.;
@@ -198,22 +197,14 @@
 
         # Executor for the browser: the single-threaded browser front end,
         # as an ES module factory (executor.mjs) and its executor.wasm.  The
-        # submodule patch series in patches/<submodule>/ is applied first.
+        # syn68k submodule is Wasmac's fork, which knows the wasm target and
+        # has the host poll hook.
         browserRuntime = pkgs.stdenv.mkDerivation {
           pname = "wasmac-browser-runtime";
           version = "0.1.0";
           src = browserSource;
           nativeBuildInputs = browserTools;
           dontUseCmakeConfigure = true;
-          postPatch = ''
-            for dir in patches/*/; do
-              sub=$(basename "$dir")
-              for p in "$dir"*.patch; do
-                echo "applying $p"
-                patch -d "$sub" -p1 < "$p"
-              done
-            done
-          '';
           configurePhase = ''
             runHook preConfigure
             ${emscriptenSetup}

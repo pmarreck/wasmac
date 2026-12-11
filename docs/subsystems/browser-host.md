@@ -18,8 +18,9 @@ how the emulator shares a thread with the page.
 - `nix build .#boost-wasm` builds Boost.Filesystem and Boost.ProgramOptions
   with Boost's own b2 Emscripten toolset (JavaScript exception handling,
   32-bit).
-- `patches/<submodule>/*.patch` are applied to the submodules before the
-  browser build. Today only syn68k is patched (see below).
+- The syn68k submodule is Wasmac's fork (github.com/pmarreck/syn68k), whose
+  one commit over upstream adds the wasm target and the host poll hook (see
+  below), offered upstream as a pull request.
 - `scripts/browser-dev-build` is an incremental local build for iteration.
 - CMake: `-DFRONT_ENDS=browser` under `emcmake`. The top-level
   `CMakeLists.txt` defines `EXECUTOR_SINGLE_THREADED`, `LITTLEENDIAN` and
