@@ -7,7 +7,10 @@
 //    offers the tone disk in a StuffIt archive, which a tap unpacks with
 //    the site's unpack.wasm and stores.
 // 3. Playing it launches the application from the disk: the screen draws.
-// 4. A click on the menu bar opens a menu: input reaches the guest.
+// 4. A click on the menu bar opens a menu: input reaches the guest. Then
+//    Command-N from a hardware keyboard opens the Browser's New Folder
+//    dialog, and the on-screen key pad (switched on) sends one press and
+//    one release per tap, and holds two keys under two fingers.
 // 5. Offline, the page reloads from its service worker, shows nothing
 //    "On this server", and plays the stored disk again.
 // 6. A tap plays the tone disk (scripts/make-tone-app.mjs), imported as a
@@ -139,6 +142,7 @@ try {
   // 1. Load; the service worker takes control after one reload.
   await page.navigate(server.url);
   await page.wait(`document.readyState === 'complete' && !!globalThis.wasmac`, 'the page loads');
+  await page.evaluate(`localStorage.setItem('wasmac.keypad', 'on')`);
   await page.wait(`navigator.serviceWorker.ready.then(() => true)`, 'the service worker installs');
   await page.navigate(server.url);
   await page.wait(`!!navigator.serviceWorker.controller && document.readyState === 'complete' && !!globalThis.wasmac`,
@@ -186,6 +190,41 @@ try {
   await capture('menu.png');
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...at(40, 9) });
   check(opened, 'a press on the menu bar opens a menu');
+
+  // 4b. Command-N from a hardware keyboard.
+  await new Promise((resolve) => setTimeout(resolve, 500));  // the menu closes
+  const desk = await screen();
+  const keyEvent = (type, code, key, vk, modifiers) =>
+    page.cdp('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk, modifiers });
+  await keyEvent('keyDown', 'MetaLeft', 'Meta', 91, 4);
+  await keyEvent('keyDown', 'KeyN', 'n', 78, 4);
+  await keyEvent('keyUp', 'KeyN', 'n', 78, 4);
+  await keyEvent('keyUp', 'MetaLeft', 'Meta', 91, 0);
+  const dialog = await until(screen, (s) => differs(desk, s, 120, 260), 'the New Folder dialog opens', 20000)
+    .then(() => true, () => false);
+  await capture('command-n.png');
+  const sent = await page.evaluate(`JSON.stringify(wasmac.state.mac.keys.map((k) => (k.down ? '+' : '-') + k.code))`);
+  check(dialog && sent === JSON.stringify(['+55', '+45', '-45', '-55']),
+        `Command-N from a keyboard opens the New Folder dialog: keys ${sent}`);
+
+  // 4c. The on-screen key pad.
+  const keyCenter = (name) => page.evaluate(`(() => {
+    const r = document.querySelector('.pad-key[data-code="${name}"]')?.getBoundingClientRect();
+    return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+  })()`);
+  const q = await keyCenter('KeyQ'), d = await keyCenter('KeyD');
+  await page.evaluate(`wasmac.state.mac.keys.length = 0`);
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await page.cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...q });
+  const tapped = await page.evaluate(`JSON.stringify(wasmac.state.mac.keys.map((k) => (k.down ? '+' : '-') + k.code))`);
+  await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await page.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...q, id: 1 }, { ...d, id: 2 }] });
+  const both = await page.evaluate(`JSON.stringify(wasmac.state.mac.keyboard.held().sort((a, b) => a - b))`);
+  await page.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const after = await page.evaluate(`JSON.stringify(wasmac.state.mac.keyboard.held())`);
+  await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+  check(!!q && tapped === JSON.stringify(['+12', '-12']) && both === '[2,12]' && after === '[]',
+        `the key pad: a tap ${tapped}, two fingers hold ${both}, lifted ${after}`);
 
   // 5. Offline: reload from the service worker and play the stored disk.
   await page.cdp('Network.emulateNetworkConditions',

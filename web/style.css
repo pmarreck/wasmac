@@ -81,3 +81,28 @@ button.remove { background: #555; color: var(--ink); }
 #touch label { min-height: 44px; display: flex; align-items: center; gap: .4rem; }
 #touch small { opacity: .6; }
 #status { min-height: 1.2em; margin: 0; opacity: .8; }
+.switch { min-height: 44px; display: flex; align-items: center; gap: .5rem; }
+.switch small { opacity: .6; }
+/* The on-screen key pad, at the left over the screen's margin. */
+.keypad {
+  --pad-key: 3.3rem;
+  position: absolute;
+  left: calc(env(safe-area-inset-left) + .6rem);
+  bottom: calc(env(safe-area-inset-bottom) + .8rem);
+  display: grid;
+  gap: .4rem;
+  touch-action: none;
+}
+.pad-key {
+  width: var(--pad-key);
+  height: var(--pad-key);
+  min-height: 0;
+  padding: 0;
+  border-radius: .7rem;
+  background: rgba(255, 255, 255, .16);
+  color: var(--ink);
+  font-weight: 600;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pad-key.down { background: rgba(255, 255, 255, .42); }

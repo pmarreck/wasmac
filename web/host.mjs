@@ -5,6 +5,7 @@
 
 import { MAC_KEYS } from './keys.mjs';
 import { createPointer } from './pointer.mjs';
+import { createKeyboard } from './keyboard.mjs';
 
 // The Mac's screen in points; a Macintosh Plus showed 512 x 342.
 export const SCREEN = { width: 512, height: 342 };
@@ -132,16 +133,32 @@ export async function startMac({ canvas, audio, disk, screen = SCREEN, depth = 1
   canvas.addEventListener('pointerup', (event) => pointer.up(macPoint(event)));
   canvas.addEventListener('pointercancel', () => pointer.cancel());
 
+  // Keys from every source go through one keyboard (web/keyboard.mjs); the
+  // last few are kept, for tests and debugging.
+  const keys = [];
+  const keyboard = createKeyboard((code, down) => {
+    Module._wasmac_key(down ? 1 : 0, code);
+    keys.push({ code, down });
+    if (keys.length > 50) keys.shift();
+    nudge();
+  });
+  // A hardware keyboard, Bluetooth or built in.
   const key = (down) => (event) => {
     const code = MAC_KEYS[event.code];
     if (code === undefined) return;
     event.preventDefault();
-    if (down) audio?.unlock();
-    Module._wasmac_key(down ? 1 : 0, code);
-    nudge();
+    if (down) {
+      audio?.unlock();
+      keyboard.press('keyboard', code);
+    } else keyboard.release('keyboard', code);
   };
   window.addEventListener('keydown', key(true));
   window.addEventListener('keyup', key(false));
+  // A page that loses the keyboard never hears those keys come up.
+  window.addEventListener('blur', () => keyboard.releaseAll());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') keyboard.releaseAll();
+  });
 
   // --- Launch ----------------------------------------------------------
   const FS = Module.FS;
@@ -162,6 +179,8 @@ export async function startMac({ canvas, audio, disk, screen = SCREEN, depth = 1
     Module,
     get yields() { return yields; },
     pointer,
+    keyboard,
+    keys,
     // The disk as the emulator has it now, with whatever the game saved.
     readDisk: () => (disk ? FS.readFile(`/disks/${disk.name}`) : null),
     suspend: () => Module._wasmac_suspend(),

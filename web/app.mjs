@@ -4,6 +4,7 @@ import { startMac } from './host.mjs';
 import { MacAudio } from './audio.mjs';
 import { deleteDisk, freeName, listDisks, loadDisk, saveDisk } from './library.mjs';
 import { findDisks } from './archive.mjs';
+import { createKeypad } from './keypad.mjs';
 
 const canvas = document.getElementById('screen');
 const shelf = document.getElementById('shelf');
@@ -20,6 +21,12 @@ for (const input of document.querySelectorAll('#touch input')) {
   input.checked = input.value === (localStorage.getItem(TOUCH_KEY) ?? 'trackpad');
   input.addEventListener('change', () => localStorage.setItem(TOUCH_KEY, touchMode()));
 }
+
+// The on-screen key pad (web/keypad.mjs), on or off, kept per device.
+const KEYPAD_KEY = 'wasmac.keypad';
+const keypadSwitch = document.getElementById('keypad');
+keypadSwitch.checked = localStorage.getItem(KEYPAD_KEY) === 'on';
+keypadSwitch.addEventListener('change', () => localStorage.setItem(KEYPAD_KEY, keypadSwitch.checked ? 'on' : 'off'));
 
 const audio = new MacAudio();
 const state = { phase: 'shelf', disk: null, mac: null, log: [] };
@@ -156,6 +163,7 @@ async function play_(name) {
     onLog: (line) => { state.log.push(line); if (state.log.length > 200) state.log.shift(); },
     onExit: () => { state.phase = 'exited'; keep().finally(() => location.reload()); },
   });
+  if (keypadSwitch.checked) createKeypad({ parent: canvas.parentElement, keyboard: state.mac.keyboard });
 }
 
 // Keep what the game wrote to its disk (saved games, high scores).

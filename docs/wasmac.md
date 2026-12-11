@@ -48,6 +48,13 @@ tap) or Direct (the pointer is under your finger, the button down while you
 touch). Trackpad suits games like Shufflepuck, whose paddle follows the
 pointer across the whole screen; Direct suits menus and dragging.
 
+A hardware keyboard, Bluetooth or built in, types on the Mac while a game
+plays: Command is Command (the Windows key on a PC keyboard), Option is
+Option or Alt. The Mac makes its own key repeats, and keys held when the page
+loses the keyboard are let go. "Key pad" on the shelf adds on-screen keys at
+the left for games played from the keyboard: Q W E / A S D / Z X C, as Dark
+Castle uses. Several fingers work at once, on the pad and on the screen.
+
 The page keeps whatever the game writes to its disk, such as saved games and
 high scores, when the page is hidden or closed.
 
