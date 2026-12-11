@@ -130,11 +130,17 @@ try {
   // Dark pixels where an application's menu titles go. The bare desktop's
   // menu bar is blank here, so this tells an application that has drawn
   // its menus from one that has not, or from the wrong disk.
+  // A blank or all-black canvas (before the Mac's first frame) is not a
+  // menu bar: titles are some dark pixels on a mostly white bar.
   const menuInk = (s) => {
-    let ink = 0;
+    let ink = 0, paper = 0;
     for (let y = 4; y < 16; y++)
-      for (let x = 20; x < 300; x++) if (s.data[(y * s.width + x) * 4] < 128) ink++;
-    return ink;
+      for (let x = 20; x < 300; x++) {
+        const v = s.data[(y * s.width + x) * 4];
+        if (v < 128) ink++;
+        else if (v > 200) paper++;
+      }
+    return paper > (12 * 280) / 2 ? ink : 0;
   };
   // Plays the disk named `name`, by name: the shelf lists the newest disk
   // first, so a button's position says nothing about its disk.

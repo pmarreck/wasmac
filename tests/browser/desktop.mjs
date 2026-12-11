@@ -14,6 +14,10 @@
 //    the page reloads.
 // 6. "Export a backup" saves the disks and preferences in a zip, and adding
 //    a backup restores its disks, preferences and settings.
+// 7. Colors: the 16-bit screen shows each color at 5 bits per channel,
+//    widened to 8 bits by repeating the top bits (DD becomes DE), and a
+//    4-bit screen shows only the 16 colors of the Mac's standard table, the
+//    disk icons in its yellow.
 //
 // usage: CHROMIUM=path node tests/browser/desktop.mjs SITE_DIR DISK OUT_DIR
 
@@ -40,6 +44,11 @@ const check = (ok, what) => {
   if (!ok) failed = true;
 };
 const PREFS = '/home/web_user/.executor/System Folder/Preferences';
+// The Mac's standard 16-color table (clut 4), as RGB hex.
+const STANDARD_16 = ['ffffff', 'fcf305', 'ff6402', 'dd0806', 'f20884', '4600a5', '0000d4', '02abea',
+                     '1fb714', '006411', '562c05', '90713a', 'c0c0c0', '808080', '404040', '000000'];
+const fiveToEight = (v) => (v << 3) | (v >> 2);
+const WIDENED = new Set(Array.from({ length: 32 }, (_, v) => fiveToEight(v)));
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 try {
@@ -72,12 +81,32 @@ try {
     await mouse('mouseReleased', play.x, play.y);
     await playing();
   };
+  // The screen's colors, as RGB hex with pixel counts, leaving out the 16 x
+  // 16 square the Mac's cursor is drawn in (it inverts what is under it).
+  const colors = () => page.evaluate(`(() => {
+    const c = document.getElementById('screen'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const [h, v] = wasmac.state.mac.pointer.position, counts = {};
+    for (let y = 0; y < c.height; y++)
+      for (let x = 0; x < c.width; x++) {
+        if (x >= h - 16 && x < h + 16 && y >= v - 16 && y < v + 16) continue;
+        const i = (y * c.width + x) * 4;
+        const hex = ((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]).toString(16).padStart(6, '0');
+        counts[hex] = (counts[hex] ?? 0) + 1;
+      }
+    return counts;
+  })()`);
+  const channels = (hex) => [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
   // Dark pixels where the Browser's menu titles go: it has drawn its menus.
+  // A blank or all-black canvas (before the Mac's first frame) is not a
+  // menu bar: titles are some dark pixels on a mostly white bar.
   const menuInk = () => page.evaluate(`(() => {
     const c = document.getElementById('screen'), d = c.getContext('2d').getImageData(20, 4, 280, 12).data;
-    let ink = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i] < 80 && d[i + 1] < 80 && d[i + 2] < 80) ink++;
-    return ink;
+    let ink = 0, paper = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] < 80 && d[i + 1] < 80 && d[i + 2] < 80) ink++;
+      else if (d[i] > 200 && d[i + 1] > 200 && d[i + 2] > 200) paper++;
+    }
+    return paper > (12 * 280) / 2 ? ink : 0;
   })()`);
 
   // 1. Settings on a desktop.
@@ -100,6 +129,10 @@ try {
   const drawn = await until(menuInk, (ink) => ink >= 20, 'the menus draw', 30000).then(() => true, () => false);
   const mode = await page.evaluate(`({ w: document.getElementById('screen').width, h: document.getElementById('screen').height })`);
   check(drawn && mode.w === 640 && mode.h === 480, `thousands of colors at 640 x 480: ${mode.w} x ${mode.h}, menus drawn ${drawn}`);
+  const thousands = await colors();
+  const unwidened = Object.keys(thousands).filter((hex) => !channels(hex).every((c) => WIDENED.has(c)));
+  check(unwidened.length === 0 && thousands.dedede > 0 && thousands.ffffce > 0,
+        `16-bit colors are 5 bits per channel, widened (the toolbar's DDDDDD is DEDEDE, the icons' FFFFCC is FFFFCE): ${JSON.stringify(thousands)}`);
   // Hover over the screen: the pointer follows, and the cursor is drawn there.
   const box = await page.evaluate(`(() => { const r = document.getElementById('screen').getBoundingClientRect();
     return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
@@ -195,6 +228,16 @@ try {
     .then(async ({ loadState }) => ((await loadState('preferences')) ?? []).map((p) => p.path))`);
   check(restored.listed && restored.command === 'control' && prefs.includes('From Backup'),
         `adding a backup restores its disks, settings and preferences: ${JSON.stringify({ ...restored, prefs })}`);
+
+  // 7. A 4-bit screen.
+  await shelf('?screen=640x480&depth=4');
+  await playDisk();
+  await until(menuInk, (ink) => ink >= 20, 'the menus draw at 4 bits', 30000);
+  await until(colors, (c) => (c.fcf305 ?? 0) > 100 || Object.keys(c).length > 16, 'the icons draw', 15000).catch(() => null);
+  const sixteen = await colors();
+  const outside = Object.keys(sixteen).filter((hex) => !STANDARD_16.includes(hex));
+  check(outside.length === 0 && sixteen.fcf305 > 100,
+        `a 4-bit screen shows only the standard 16 colors, the icons in yellow FCF305: ${JSON.stringify(sixteen)}`);
 
   check(browser.errors.length === 0, `no page errors${browser.errors.length ? ': ' + browser.errors.join('; ') : ''}`);
 } catch (error) {
