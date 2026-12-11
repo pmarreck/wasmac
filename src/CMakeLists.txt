@@ -15,7 +15,19 @@ if(NOT RUBY_EXECUTABLE)
     message(FATAL_ERROR "Cannot find command: 'ruby' (needed for building!)")
 endif()
 
-find_package(Boost REQUIRED CONFIG COMPONENTS filesystem program_options json)
+# The agent control socket (src/control) serves JSON over Boost.Asio.  The
+# browser build has no sockets and leaves it out.
+if(EMSCRIPTEN)
+    set(EXECUTOR_CONTROL_SOCKET OFF CACHE BOOL "" FORCE)
+else()
+    option(EXECUTOR_CONTROL_SOCKET "Build the agent control socket" ON)
+endif()
+
+if(EXECUTOR_CONTROL_SOCKET)
+    find_package(Boost REQUIRED CONFIG COMPONENTS filesystem program_options json)
+else()
+    find_package(Boost REQUIRED CONFIG COMPONENTS filesystem program_options)
+endif()
 
 find_package(Threads REQUIRED)
 
@@ -141,6 +153,7 @@ add_subdirectory(config/front-ends/sdl2)
 add_subdirectory(config/front-ends/qt)
 add_subdirectory(config/front-ends/wayland)
 add_subdirectory(config/front-ends/headless)
+add_subdirectory(config/front-ends/browser)
 
 function(linkheader from to variant)
     if(DEFINED ARGV3)
@@ -473,6 +486,9 @@ set(control_sources
         control/keymap.cpp
         control/thread_util.h
     )
+if(NOT EXECUTOR_CONTROL_SOCKET)
+    set(control_sources control/controlserver.h control/controlserver_none.cpp)
+endif()
 source_group(Control FILES ${control_sources})
 
 set(mman_sources
@@ -671,7 +687,10 @@ target_link_libraries(romlib executor-tracy)
 
 target_link_libraries(romlib Threads::Threads syn68k PowerCore mon)
 
-target_link_libraries(romlib Boost::filesystem Boost::json)  # mxe doesn't like this
+target_link_libraries(romlib Boost::filesystem)  # mxe doesn't like this
+if(EXECUTOR_CONTROL_SOCKET)
+    target_link_libraries(romlib Boost::json)
+endif()
 if(WIN32 AND NOT MSVC)
     # mingw build.
     # Boost's 'superior' build system doesn't manage library dependencies correctly
@@ -725,6 +744,30 @@ foreach(FRONT_END ${BUILT_FRONT_ENDS})
         BUNDLE DESTINATION .)
 
 endforeach()
+
+if(TARGET executor-browser)
+    # The page instantiates the runtime as an ES module factory and calls
+    # main itself.  ASYNCIFY lets the single emulator thread give control
+    # back to the browser while the guest waits or runs for a long time
+    # (docs/subsystems/browser-host.md).  The guest heap is allocated once
+    # and never moves, so memory may grow at the end.
+    target_link_options(executor-browser PRIVATE
+        -sASYNCIFY=1
+        -sASYNCIFY_STACK_SIZE=1048576
+        -sSTACK_SIZE=8MB
+        -sINITIAL_MEMORY=160MB
+        -sALLOW_MEMORY_GROWTH=1
+        -sFORCE_FILESYSTEM=1
+        -sINVOKE_RUN=0
+        -sEXIT_RUNTIME=0
+        -sMODULARIZE=1
+        -sEXPORT_ES6=1
+        -sEXPORT_NAME=createExecutor
+        -sENVIRONMENT=web,worker,node
+        -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAPU8,HEAPU32)
+    set_target_properties(executor-browser PROPERTIES
+        OUTPUT_NAME executor SUFFIX .mjs)
+endif()
 
 message("All Front Ends: ${FRONT_ENDS}")
 message("Built Front Ends: ${BUILT_FRONT_ENDS}")

@@ -122,8 +122,95 @@
               runHook postInstall
             '';
           };
+        # --- Browser (Emscripten) build -------------------------------------
+        # Everything comes from the pinned nixpkgs: Emscripten, its LLVM,
+        # Node and Python, and the Boost source.  Nothing is fetched while
+        # building.
+
+        # Emscripten in the sandbox: a writable cache seeded from the
+        # package's prebuilt one, and the pinned Python for the compiler
+        # scripts that CMake's toolchain file calls directly.
+        emscriptenSetup = ''
+          export HOME="$NIX_BUILD_TOP/home"
+          mkdir -p "$HOME"
+          export EM_CACHE="$NIX_BUILD_TOP/emcache"
+          cp -r ${pkgs.emscripten}/share/emscripten/cache "$EM_CACHE"
+          chmod -R u+w "$EM_CACHE"
+          export PYTHON=${pkgs.python3}/bin/python3
+        '';
+
+        browserTools = with pkgs; [
+          emscripten python3 nodejs cmake ninja bison perl ruby
+        ];
+
+        # Boost.Filesystem and Boost.ProgramOptions as static Wasm libraries,
+        # built with Boost's own b2 (its Emscripten toolset), which handles
+        # the release tarball's layout.  Executor uses the same exception
+        # model (-fexceptions).
+        boostWasm = pkgs.stdenv.mkDerivation {
+          pname = "boost-wasm";
+          inherit (pkgs.boost) version src;
+          nativeBuildInputs = [ pkgs.emscripten pkgs.python3 pkgs.which ];
+          dontConfigure = true;
+          buildPhase = ''
+            runHook preBuild
+            ${emscriptenSetup}
+            patchShebangs bootstrap.sh tools/build/src/engine
+            sh ./bootstrap.sh --with-toolset=gcc
+            ./b2 -j"$NIX_BUILD_CORES" toolset=emscripten \
+              address-model=32 link=static \
+              threading=single variant=release exception-handling=on-js \
+              --with-filesystem --with-program_options \
+              --prefix="$out" install
+            runHook postBuild
+          '';
+          dontInstall = true;
+        };
+
+        # Executor for the browser: the single-threaded browser front end,
+        # as an ES module factory (executor.mjs) and its executor.wasm.  The
+        # submodule patch series in patches/<submodule>/ is applied first.
+        browserRuntime = pkgs.stdenv.mkDerivation {
+          pname = "wasmac-browser-runtime";
+          version = "0.1.0";
+          src = ./.;
+          nativeBuildInputs = browserTools;
+          dontUseCmakeConfigure = true;
+          postPatch = ''
+            for dir in patches/*/; do
+              sub=$(basename "$dir")
+              for p in "$dir"*.patch; do
+                echo "applying $p"
+                patch -d "$sub" -p1 < "$p"
+              done
+            done
+          '';
+          configurePhase = ''
+            runHook preConfigure
+            ${emscriptenSetup}
+            emcmake cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DFRONT_ENDS=browser \
+              -DBoost_DIR=${boostWasm}/lib/cmake/Boost-${pkgs.boost.version} \
+              -DCMAKE_FIND_ROOT_PATH=${boostWasm}
+            runHook postConfigure
+          '';
+          buildPhase = ''
+            runHook preBuild
+            ninja -C build -j"$NIX_BUILD_CORES" executor-browser
+            runHook postBuild
+          '';
+          installPhase = ''
+            runHook preInstall
+            mkdir -p "$out"
+            cp build/executor.mjs build/executor.wasm "$out/"
+            runHook postInstall
+          '';
+        };
       in {
         packages = {
+          boost-wasm = boostWasm;
+          browser-runtime = browserRuntime;
+
           default = pkgs.stdenv.mkDerivation {
             name = "executor2000";
             nativeBuildInputs = with pkgs; [
@@ -224,6 +311,22 @@
               runHook postCheck
             '';
           });
+
+          # The browser runtime under Node: Executor boots its own 68k
+          # Browser application (no Apple ROM or System file) through the
+          # real browser front end and draws a screen.  The output keeps a
+          # screenshot as evidence.
+          browser-smoke = pkgs.runCommand "wasmac-browser-smoke"
+            { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+            mkdir -p "$out"
+            node ${./tests/browser/smoke.mjs} ${browserRuntime} 120 \
+              "$out/browser-app.png" | tee "$out/result.txt"
+          '';
+        };
+
+        devShells.browser = pkgs.mkShell {
+          packages = browserTools;
+          PYTHON = "${pkgs.python3}/bin/python3";
         };
 
         devShells.default = pkgs.mkShell {

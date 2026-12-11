@@ -35,11 +35,16 @@ Interrupt workInterrupt(
 
 void Executor::runOnEmulatorThread(std::function<void()> f)
 {
+#if !defined(EXECUTOR_SINGLE_THREADED)
+    /* With one thread, every caller is "the emulator thread", but input
+     * arrives while the host has control, possibly in the middle of a trap;
+     * it must wait for the next safe point like work from another thread. */
     if(isEmulatorThread)
     {
         f();
         return;
     }
+#endif
 
     {
         std::lock_guard lk(todoMutex);

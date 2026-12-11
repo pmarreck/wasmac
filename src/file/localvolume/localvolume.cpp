@@ -64,6 +64,12 @@ void ExtensionItemFactory::createFile(const fs::path& newPath)
 static std::unique_ptr<CNIDMapper> createCNIDMapper(const fs::path& root,
                                                     const mac_string& volumeName)
 {
+#if defined(__EMSCRIPTEN__)
+    /* LMDB needs shared memory mappings that stay coherent with file
+     * writes; Emscripten's in-memory file system only copies on mmap.  The
+     * browser's host files do not outlive the page anyway. */
+    return std::make_unique<SimpleCNIDMapper>(volumeName);
+#endif
     try
     {
         return std::make_unique<LMDBCNIDMapper>(root, volumeName);

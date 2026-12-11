@@ -468,7 +468,7 @@ int main(int argc, char **argv)
     checkBadArgs(remainingArgs);
     argsHack = remainingArgs;
 
-    auto executorThread = std::thread([&] {
+    auto runEmulator = [&] {
         tracy::SetThreadName("emulator");
         try
         {
@@ -564,7 +564,7 @@ int main(int argc, char **argv)
         {
         }
 
-        /* Stop answering control requests; queued commands are cancelled, not
+        /* Stop answering control requests; queued commands are canceled, not
          * completed (see docs/ai/2026-11-06-agent-control-design.md). */
         control::requestStop();
 
@@ -574,10 +574,17 @@ int main(int argc, char **argv)
          * afterwards would otherwise be delivered to another thread, whose
          * handler forwards it to our now-dead pthread_t. */
         syncint_shutdown();
-    });
+    };
 
+#if defined(EXECUTOR_SINGLE_THREADED)
+    /* No threads: the emulator runs here, and the front end's host yield
+     * (syncint_set_host_yield) gives the host's event loop its turns. */
+    runEmulator();
+#else
+    auto executorThread = std::thread(runEmulator);
     vdriver->runEventLoop();
     executorThread.join();
+#endif
 
     /* Join the control io thread before vdriver is destroyed, so no frame read
      * can touch a freed framebuffer. */

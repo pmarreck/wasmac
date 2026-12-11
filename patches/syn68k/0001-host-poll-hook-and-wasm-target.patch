@@ -1,0 +1,88 @@
+diff --git a/include/syn68k_public.h b/include/syn68k_public.h
+index 5373f83..50ad668 100644
+--- a/include/syn68k_public.h
++++ b/include/syn68k_public.h
+@@ -19,7 +19,7 @@ extern "C"
+ # elif defined(__alpha) || defined(i860) || defined(vax) || defined(i386) \
+      || defined(__x86_64) || defined(__x86_64__) \
+      || defined (_M_X64) || defined(_M_IX86) \
+-     || defined(__arm__) || defined(__aarch64__)
++     || defined(__arm__) || defined(__aarch64__) || defined(__wasm__)
+ #  define LITTLEENDIAN
+ # else
+ #  error "Unknown CPU type"
+@@ -45,7 +45,7 @@ extern "C"
+        && !defined (__ppc__) && !defined(__x86_64) \
+        && !defined(__x86_64) && !defined(__x86_64__) \
+        && !defined (_M_X64) && !defined(_M_IX86) \
+-       && !defined(__arm__) && !defined(__aarch64__)
++       && !defined(__arm__) && !defined(__aarch64__) && !defined(__wasm__)
+ 
+ #  error Unknown CPU type
+ # endif
+@@ -515,6 +515,18 @@ extern syn68k_addr_t interrupt_process_any_pending(syn68k_addr_t pc)
+ #endif /* SYNCHRONOUS_INTERRUPTS */
+ 
+ extern void interpret_code (const uint16 *code);
++
++#ifdef SYN68K_HOST_POLL
++/* Hosts without asynchronous signals or threads (such as a browser's main
++ * thread) cannot raise an interrupt while 68k code runs.  With
++ * SYN68K_HOST_POLL defined, every interrupt check counts down from
++ * syn68k_host_poll_interval and, at zero, calls syn68k_host_poll (when
++ * non-null) so the host can raise whatever interrupts are due. */
++extern void (*syn68k_host_poll) (void);
++extern int32 syn68k_host_poll_interval;
++extern int32 syn68k_host_poll_countdown;
++extern void syn68k_host_poll_now (void);
++#endif
+ /* called from asm; hence the need for the asm label, see
+    `host_interrupt_status_changed' stub asm in host-native.c */
+ extern const uint16 *hash_lookup_code_and_create_if_needed(syn68k_addr_t adr)
+diff --git a/runtime/interrupt.c b/runtime/interrupt.c
+index 5071aa2..b82492f 100644
+--- a/runtime/interrupt.c
++++ b/runtime/interrupt.c
+@@ -1,5 +1,19 @@
+ #include "interrupt.h"
+ 
++#ifdef SYN68K_HOST_POLL
++void (*syn68k_host_poll) (void);
++int32 syn68k_host_poll_interval = 1000;
++int32 syn68k_host_poll_countdown = 1000;
++
++void
++syn68k_host_poll_now (void)
++{
++  syn68k_host_poll_countdown = syn68k_host_poll_interval;
++  if (syn68k_host_poll != NULL)
++    syn68k_host_poll ();
++}
++#endif
++
+ #ifdef SYNCHRONOUS_INTERRUPTS
+ 
+ #include "trap.h"
+diff --git a/runtime/syn68k_header.h b/runtime/syn68k_header.h
+index da520dd..1e05169 100644
+--- a/runtime/syn68k_header.h
++++ b/runtime/syn68k_header.h
+@@ -109,9 +109,18 @@ reset_frequency ()
+ #endif
+ 
+ 
++#ifdef SYN68K_HOST_POLL
++# define POLL_HOST()					\
++  if (--syn68k_host_poll_countdown <= 0)		\
++    syn68k_host_poll_now ();
++#else
++# define POLL_HOST()
++#endif
++
+ #ifdef SYNCHRONOUS_INTERRUPTS
+ # define CHECK_FOR_INTERRUPT(pc)			\
+ {							\
++  POLL_HOST ()						\
+   if (INTERRUPT_PENDING ())				\
+     {							\
+       syn68k_addr_t __pc;				\

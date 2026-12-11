@@ -15,6 +15,17 @@ extern void syncint_post(std::chrono::microseconds usecs, bool fromLast = false)
 extern void syncint_wait_interrupt();
 extern void syncint_check_interrupt();
 
+#if defined(EXECUTOR_SINGLE_THREADED)
+/* Single-threaded hosts have no thread or signal to deliver the timer
+ * interrupt; it is polled instead (src/time/syncint.cpp).  The front end
+ * supplies how to hand control back to its event loop.  The host returns
+ * after at most `maxWait`, or at once when `maxWait` is zero, having let the
+ * page paint and deliver input.  Input must only be queued while the host
+ * has control (runOnEmulatorThread does that). */
+using HostYield = void (*)(std::chrono::microseconds maxWait);
+extern void syncint_set_host_yield(HostYield yield);
+#endif
+
 
 class Interrupt
 {

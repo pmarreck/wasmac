@@ -41,7 +41,11 @@ class VideoDriver::ThreadPool
 public:
     ThreadPool()
     {
+#if defined(EXECUTOR_SINGLE_THREADED)
+        int nThreads = 0;   // blits run inline
+#else
         int nThreads = std::thread::hardware_concurrency() ? std::max(0, (int)std::thread::hardware_concurrency() - 2) : 4;
+#endif
         
         for(int i = 0; i < nThreads; i++)
             threads_.emplace_back([this, i]() {

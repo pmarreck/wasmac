@@ -10,12 +10,25 @@
 #include <atomic>
 #include <optional>
 
-#if defined(_WIN32)
+/* Three ways to deliver the timer interrupt:
+ *   USE_TIMER_THREAD  a host thread sleeps until the deadline (Windows);
+ *   USE_SIGNALS       setitimer() raises SIGALRM (other native hosts);
+ *   USE_POLLED_TIMER  single-threaded hosts (the browser) have neither, so
+ *                     the deadline is polled: from syn68k's interrupt checks
+ *                     through its host-poll hook, from interrupt safe points,
+ *                     and from idle waits, which hand control to the host. */
+#if defined(EXECUTOR_SINGLE_THREADED)
+#define USE_TIMER_THREAD 0
+#define USE_SIGNALS 0
+#define USE_POLLED_TIMER 1
+#elif defined(_WIN32)
 #define USE_TIMER_THREAD 1
 #define USE_SIGNALS 0
+#define USE_POLLED_TIMER 0
 #else
 #define USE_TIMER_THREAD 0
 #define USE_SIGNALS 1
+#define USE_POLLED_TIMER 0
 #endif
 
 
@@ -23,6 +36,9 @@
 #include <thread>
 #include <mutex>
 #include <condition_variable>
+#elif USE_POLLED_TIMER
+#include <algorithm>
+#include <thread>
 #else
 #include <unistd.h>
 #include <sys/time.h>
@@ -48,10 +64,12 @@ namespace
 #if USE_TIMER_THREAD
     std::mutex mutex;
     std::condition_variable wake_cond;
+#elif USE_POLLED_TIMER
+    HostYield hostYield = nullptr;
 #else
     std::optional<pthread_t> waitingThread;
 
-    /* True while the emulator thread is alive and can be signalled.  The
+    /* True while the emulator thread is alive and can be signaled.  The
      * SIGALRM handler runs on whichever thread the kernel picks, so it must
      * not forward to `waitingThread' once that thread has exited: the stored
      * pthread_t is then a dangling handle and pthread_kill() faults while
@@ -88,6 +106,23 @@ namespace
         bool terminate = false;
         clock::time_point last_interrupt;
         clock::time_point scheduled_interrupt;
+#elif USE_POLLED_TIMER
+        using clock = std::chrono::steady_clock;
+
+        /* Continuous guest execution gives the host control this often, so
+         * the page can paint and deliver input while a program never waits. */
+        static constexpr std::chrono::milliseconds yieldInterval{10};
+        /* The longest a wait hands to the host at once; input queued in the
+         * meantime is noticed when it returns. */
+        static constexpr std::chrono::milliseconds maxIdleWait{16};
+        /* How many syn68k interrupt checks pass between deadline polls. */
+        static constexpr int32_t checksPerPoll = 1000;
+
+        std::optional<clock::time_point> deadline;
+        clock::time_point last_interrupt = clock::now();
+        clock::time_point last_yield = clock::now();
+
+        void poll(bool mayYield);
 #endif
 
         SyncintTimer();
@@ -124,6 +159,8 @@ void Interrupt::trigger()
 
 #if USE_TIMER_THREAD
     wake_cond.notify_all();
+#elif USE_POLLED_TIMER
+    /* One thread: whoever triggers is the thread that will notice. */
 #else
     if(waitingThread && !pthread_equal(pthread_self(), *waitingThread))
         pthread_kill(*waitingThread, SIGALRM);
@@ -197,6 +234,9 @@ void Interrupt::handlePowerPC(PowerCore& cpu)
 
 void Executor::syncint_check_interrupt()
 {
+#if USE_POLLED_TIMER
+    timer.poll(true);
+#endif
     if(INTERRUPT_PENDING())
     {
         syn68k_addr_t pc;
@@ -213,6 +253,7 @@ SyncintTimer::SyncintTimer()
 {
 #if USE_TIMER_THREAD
     last_interrupt = scheduled_interrupt = clock::now();
+#elif USE_POLLED_TIMER
 #else
     sigset_t sigs;
     sigemptyset(&sigs);
@@ -221,9 +262,32 @@ SyncintTimer::SyncintTimer()
 #endif
 }
 
+#if USE_POLLED_TIMER
+void SyncintTimer::poll(bool mayYield)
+{
+    auto now = clock::now();
+    if(deadline && now >= *deadline)
+    {
+        /* Measure the next fromLast period from when this one was due, not
+         * from when it was noticed, so periodic timers do not drift. */
+        last_interrupt = *deadline;
+        deadline.reset();
+        timerInterrupt.trigger();
+    }
+    if(mayYield && hostYield && now - last_yield >= yieldInterval)
+    {
+        hostYield(std::chrono::microseconds(0));
+        last_yield = clock::now();
+    }
+}
+#endif
+
 void SyncintTimer::start()
 {
-#if USE_TIMER_THREAD
+#if USE_POLLED_TIMER
+    syn68k_host_poll_interval = checksPerPoll;
+    syn68k_host_poll = [] { timer.poll(true); };
+#elif USE_TIMER_THREAD
     thread = std::thread([this] {
         tracy::SetThreadName("timer");
         std::unique_lock<std::mutex> lock(mutex);
@@ -273,6 +337,9 @@ void SyncintTimer::stop()
 {
 #if USE_TIMER_THREAD
     /* The timer thread is stopped and joined in the destructor. */
+#elif USE_POLLED_TIMER
+    syn68k_host_poll = nullptr;
+    deadline.reset();
 #else
     waitingThreadActive.store(false, std::memory_order_release);
 
@@ -297,7 +364,13 @@ SyncintTimer::~SyncintTimer()
 
 void SyncintTimer::post(std::chrono::microseconds usecs, bool fromLast)
 {
-#if USE_TIMER_THREAD
+#if USE_POLLED_TIMER
+    /* As with the timer thread: the earliest pending deadline wins, and
+     * fromLast measures from the last interrupt. */
+    auto time = (fromLast ? last_interrupt : clock::now()) + usecs;
+    if(!deadline || time < *deadline)
+        deadline = time;
+#elif USE_TIMER_THREAD
     std::unique_lock<std::mutex> lock(mutex);
 
     auto time = (fromLast ? last_interrupt : clock::now()) + usecs;
@@ -321,7 +394,28 @@ void SyncintTimer::post(std::chrono::microseconds usecs, bool fromLast)
 
 void SyncintTimer::wait()
 {
-#if USE_TIMER_THREAD
+#if USE_POLLED_TIMER
+    while(!INTERRUPT_PENDING())
+    {
+        poll(false);
+        if(INTERRUPT_PENDING())
+            break;
+
+        auto wait = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::milliseconds(maxIdleWait));
+        if(deadline)
+            wait = std::clamp(
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    *deadline - clock::now()),
+                std::chrono::microseconds(0), wait);
+
+        if(hostYield)
+            hostYield(wait);
+        else
+            std::this_thread::sleep_for(wait);
+        last_yield = clock::now();
+    }
+#elif USE_TIMER_THREAD
     using namespace std::literals::chrono_literals;
 
     std::unique_lock<std::mutex> lock(mutex);
@@ -367,3 +461,10 @@ void Executor::syncint_post(std::chrono::microseconds usecs, bool fromLast)
 {
     timer.post(usecs, fromLast);
 }
+
+#if USE_POLLED_TIMER
+void Executor::syncint_set_host_yield(HostYield yield)
+{
+    hostYield = yield;
+}
+#endif

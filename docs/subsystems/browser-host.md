@@ -1,0 +1,91 @@
+# Browser host (Emscripten)
+
+> Written for Wasmac, Executor's browser port. Native front ends are in
+> `video-driver.md`.
+
+## Purpose
+
+The browser build runs Executor in a web page, on the page's only thread,
+compiled to WebAssembly with Emscripten. It is a host like the Qt or SDL
+front ends: guest code, traps and the Toolbox are unchanged. What differs is
+how the emulator shares a thread with the page.
+
+## Build
+
+- `nix build .#browser-runtime` produces `executor.mjs` (an ES module
+  factory, `createExecutor`) and `executor.wasm`. Everything comes from the
+  pinned nixpkgs, and nothing is fetched while building.
+- `nix build .#boost-wasm` builds Boost.Filesystem and Boost.ProgramOptions
+  with Boost's own b2 Emscripten toolset (JavaScript exception handling,
+  32-bit).
+- `patches/<submodule>/*.patch` are applied to the submodules before the
+  browser build. Today only syn68k is patched (see below).
+- `scripts/browser-dev-build` is an incremental local build for iteration.
+- CMake: `-DFRONT_ENDS=browser` under `emcmake`. The top-level
+  `CMakeLists.txt` defines `EXECUTOR_SINGLE_THREADED`, `LITTLEENDIAN` and
+  `SYN68K_HOST_POLL` for Emscripten, builds everything with `-fexceptions`
+  (Executor's `ExitToShell` throws), runs the generator programs under Node
+  with the host file system, and leaves out `tools/` and `tests/`.
+- The agent control socket (`src/control`) needs sockets and Boost.JSON; the
+  `EXECUTOR_CONTROL_SOCKET` option is forced off, and
+  `control/controlserver_none.cpp` stands in.
+
+## One thread
+
+Native hosts run the emulator on its own thread and deliver the 60 Hz timer
+interrupt from SIGALRM or a timer thread. A page has neither. With
+`EXECUTOR_SINGLE_THREADED`:
+
+- `main()` runs the emulator body directly.
+- The timer is polled (`USE_POLLED_TIMER` in `src/time/syncint.cpp`). The
+  pending deadline is checked from three places:
+  1. syn68k's interrupt checks: with `SYN68K_HOST_POLL`, every interrupt check
+     counts down, and every `syn68k_host_poll_interval` checks (1000) it calls
+     `syn68k_host_poll`, so guest code in a tight loop still sees `Ticks`
+     advance;
+  2. `syncint_check_interrupt()` at Executor's safe points;
+  3. `syncint_wait_interrupt()`, which hands control to the host until the
+     deadline (at most 16 ms at a time).
+- The host is given control through the front end's `HostYield`
+  (`syncint_set_host_yield`): at least every 10 ms of continuous guest
+  execution, and whenever the guest waits. ASYNCIFY lets the C++ stack
+  unwind into the page and resume later.
+- `runOnEmulatorThread` always queues. Input arrives while the page has
+  control, possibly in the middle of a trap; it runs at the next interrupt
+  safe point, as work from another thread does on native hosts.
+- The video driver's blit pool has no threads; blits run inline.
+
+## The page interface
+
+`src/config/front-ends/browser/` (`BrowserVideoDriver`):
+
+- `Module.wasmacYield(ms)` (supplied by the page; optional) returns a
+  promise. The emulator resumes when it resolves. Without it a timer resumes
+  after `ms`.
+- Before every yield the driver converts the dirty rectangles to an RGBA
+  frame. `_wasmac_frame()` returns a pointer to a struct of 32-bit fields:
+  pixels address, width, height, damage top/left/bottom/right, serial. The
+  page paints the damage and calls `_wasmac_frame_acknowledge()`.
+- Input: `_wasmac_mouse_move(h, v)`, `_wasmac_mouse_button(down, h, v)`,
+  `_wasmac_key(down, mkvkey)`, `_wasmac_suspend()`, `_wasmac_resume()`,
+  `_wasmac_quit()`. They only queue work.
+- Notifications the page may supply: `Module.wasmacSetMode(w, h, bpp)`,
+  `Module.wasmacSetTitle(name)`, `Module.wasmacBeep()`,
+  `Module.wasmacExited()`.
+
+## Platform differences
+
+- Files live in Emscripten's in-memory file system. `LocalVolume` uses the
+  in-memory CNID mapper: LMDB needs shared mappings that stay coherent with
+  file writes, which Emscripten's `mmap` does not provide.
+- `SetDateTime` returns `clkWrErr`, as on Windows.
+- Serial ports compile against Emscripten's POSIX interfaces; opening one
+  fails.
+- LMDB is built without robust mutexes.
+
+## Tests
+
+`checks.<system>.browser-smoke` runs `tests/browser/smoke.mjs` under Node
+against the Nix-built runtime: Executor boots its own 68k Browser
+application (no Apple ROM or System file) and must draw a screen. The check's
+output keeps a screenshot.

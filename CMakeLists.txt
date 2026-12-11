@@ -18,6 +18,18 @@ endif()
 
 set(CMAKE_CXX_STANDARD 20)
 
+if(EMSCRIPTEN)
+    # The browser build runs everything on one thread: no emulator thread,
+    # no timer thread or signal, no worker pool.  See
+    # docs/subsystems/browser-host.md.
+    add_compile_definitions(EXECUTOR_SINGLE_THREADED LITTLEENDIAN
+                            SYN68K_HOST_POLL)
+    # Exceptions are used for control flow (e.g. ExitToShell), so every
+    # translation unit, Boost included, uses the same exception model.
+    add_compile_options(-fexceptions)
+    add_link_options(-fexceptions)
+endif()
+
 if(WIN32)
     add_compile_definitions(
         # Don't warn if standard C library functions get used.
@@ -52,6 +64,11 @@ add_library(lmdb
     lmdb/libraries/liblmdb/midl.h lmdb/libraries/liblmdb/midl.c
     lmdbxx/lmdb++.h)
 target_include_directories(lmdb PUBLIC lmdb/libraries/liblmdb ${CMAKE_CURRENT_BINARY_DIR}/lmdbxx/)
+if(EMSCRIPTEN)
+    # Robust mutexes recover locks held by a crashed process; a browser
+    # page has no other process, and Emscripten's libc lacks them.
+    target_compile_definitions(lmdb PRIVATE MDB_USE_ROBUST=0)
+endif()
 
 include(cmrc/CMakeRC.cmake)
 cmrc_add_resource_library(resources
@@ -75,8 +92,19 @@ add_subdirectory(syn68k)
 add_subdirectory(PowerCore)
 add_subdirectory(cxmon)
 add_subdirectory(src)
-add_subdirectory(tools)
-add_subdirectory(tests)
+if(EMSCRIPTEN)
+    # A cross build runs its generator programs on the build machine.
+    # Emscripten's toolchain runs them under Node; give them the host
+    # filesystem, since they read and write files in the build tree.
+    foreach(generator syngen powergenerator map_to_c
+                      mkseedtables mkultable mksspairtable)
+        target_link_options(${generator} PRIVATE
+            -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1)
+    endforeach()
+else()
+    add_subdirectory(tools)
+    add_subdirectory(tests)
+endif()
 
 macro(install_qt5_plugin _qt_plugin_name _qt_plugins_var _prefix)
     get_target_property(_qt_plugin_path "${_qt_plugin_name}" LOCATION)

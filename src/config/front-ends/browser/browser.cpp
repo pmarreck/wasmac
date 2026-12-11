@@ -1,0 +1,202 @@
+#include "browser.h"
+
+#include <time/syncint.h>
+
+#include <emscripten.h>
+
+#include <algorithm>
+#include <chrono>
+
+using namespace Executor;
+
+namespace
+{
+BrowserVideoDriver *instance = nullptr;
+
+/* Hands control to the page.  The page's Module.wasmacYield(ms) decides when
+ * to resume (after painting, after a timeout, or as soon as possible) and
+ * returns a promise; without one, a timer resumes after `ms`. */
+EM_ASYNC_JS(void, wasmac_yield_to_page, (double maxWaitMs), {
+    if (Module.wasmacYield)
+        await Module.wasmacYield(maxWaitMs);
+    else
+        await new Promise(resolve => setTimeout(resolve, maxWaitMs));
+});
+
+void hostYield(std::chrono::microseconds maxWait)
+{
+    if(instance)
+        instance->present();
+    wasmac_yield_to_page(maxWait.count() / 1000.0);
+}
+
+/* Premultiplied 0xAARRGGBB, as the shared blitter writes it, to the R,G,B,A
+ * byte order of a canvas ImageData on a little-endian host. */
+inline uint32_t argbToRgbaBytes(uint32_t p)
+{
+    return (p & 0xFF00FF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
+}
+}
+
+BrowserVideoDriver::BrowserVideoDriver(IEventListener *listener, int &, char *[])
+    : VideoDriver(listener)
+{
+    instance = this;
+    syncint_set_host_yield(&hostYield);
+}
+
+BrowserVideoDriver::~BrowserVideoDriver()
+{
+    syncint_set_host_yield(nullptr);
+    if(instance == this)
+        instance = nullptr;
+}
+
+bool BrowserVideoDriver::setMode(int width, int height, int bpp, bool grayscale_p)
+{
+    if(width == 0 || height == 0)
+    {
+        width = framebuffer_.width ? framebuffer_.width : VDRIVER_MIN_SCREEN_WIDTH;
+        height = framebuffer_.height ? framebuffer_.height : VDRIVER_MIN_SCREEN_HEIGHT;
+    }
+    if(bpp == 0)
+        bpp = framebuffer_.bpp ? framebuffer_.bpp : 8;
+
+    framebuffer_ = Framebuffer(width, height, bpp);
+    framebuffer_.grayscale = grayscale_p;
+
+    rgba_.assign(size_t(width) * height, 0xFF000000);
+    frame_.pixels = uint32_t(uintptr_t(rgba_.data()));
+    frame_.width = width;
+    frame_.height = height;
+    frame_.top = frame_.left = frame_.bottom = frame_.right = 0;
+    frame_.serial++;
+
+    {
+        std::lock_guard lk(mutex_);
+        dirtyRects_.add(0, 0, height, width);
+    }
+
+    EM_ASM({ if (Module.wasmacSetMode) Module.wasmacSetMode($0, $1, $2); },
+           width, height, bpp);
+    return true;
+}
+
+void BrowserVideoDriver::present()
+{
+    DirtyRects::Rects rects;
+    {
+        std::lock_guard lk(mutex_);
+        if(dirtyRects_.empty())
+            return;
+        rects = dirtyRects_.getAndClear();
+    }
+
+    const int w = width(), h = height();
+    updateBuffer(framebuffer_, rgba_.data(), w, h, rects);
+
+    for(const auto &r : rects)
+    {
+        const int top = std::max(0, int(r.top)), bottom = std::min(h, int(r.bottom));
+        const int left = std::max(0, int(r.left)), right = std::min(w, int(r.right));
+        if(top >= bottom || left >= right)
+            continue;
+
+        for(int y = top; y < bottom; y++)
+        {
+            uint32_t *row = &rgba_[size_t(y) * w];
+            for(int x = left; x < right; x++)
+                row[x] = argbToRgbaBytes(row[x]);
+        }
+
+        if(frame_.bottom <= frame_.top)
+        {
+            frame_.top = top;
+            frame_.left = left;
+            frame_.bottom = bottom;
+            frame_.right = right;
+        }
+        else
+        {
+            frame_.top = std::min(frame_.top, top);
+            frame_.left = std::min(frame_.left, left);
+            frame_.bottom = std::max(frame_.bottom, bottom);
+            frame_.right = std::max(frame_.right, right);
+        }
+        frame_.serial++;
+    }
+}
+
+void BrowserVideoDriver::acknowledgeFrame()
+{
+    frame_.top = frame_.left = frame_.bottom = frame_.right = 0;
+}
+
+void BrowserVideoDriver::endEventLoop()
+{
+    EM_ASM({ if (Module.wasmacExited) Module.wasmacExited(); });
+}
+
+void BrowserVideoDriver::beepAtUser()
+{
+    EM_ASM({ if (Module.wasmacBeep) Module.wasmacBeep(); });
+}
+
+void BrowserVideoDriver::setTitle(const std::string &name)
+{
+    EM_ASM({ if (Module.wasmacSetTitle) Module.wasmacSetTitle(UTF8ToString($0)); },
+           name.c_str());
+}
+
+/* The page's entry points.  They run while the page has control and only
+ * queue work for the emulator (EventSink uses runOnEmulatorThread). */
+extern "C" {
+
+EMSCRIPTEN_KEEPALIVE const BrowserVideoDriver::Frame *wasmac_frame()
+{
+    static const BrowserVideoDriver::Frame none = {};
+    return instance ? &instance->frame() : &none;
+}
+
+EMSCRIPTEN_KEEPALIVE void wasmac_frame_acknowledge()
+{
+    if(instance)
+        instance->acknowledgeFrame();
+}
+
+EMSCRIPTEN_KEEPALIVE void wasmac_mouse_move(int h, int v)
+{
+    if(instance)
+        instance->listener()->mouseMoved(h, v);
+}
+
+EMSCRIPTEN_KEEPALIVE void wasmac_mouse_button(int down, int h, int v)
+{
+    if(instance)
+        instance->listener()->mouseButtonEvent(down != 0, h, v);
+}
+
+EMSCRIPTEN_KEEPALIVE void wasmac_key(int down, int mkvkey)
+{
+    if(instance)
+        instance->listener()->keyboardEvent(down != 0, (unsigned char)mkvkey);
+}
+
+EMSCRIPTEN_KEEPALIVE void wasmac_suspend()
+{
+    if(instance)
+        instance->listener()->suspendEvent();
+}
+
+EMSCRIPTEN_KEEPALIVE void wasmac_resume()
+{
+    if(instance)
+        instance->listener()->resumeEvent(false);
+}
+
+EMSCRIPTEN_KEEPALIVE void wasmac_quit()
+{
+    if(instance)
+        instance->listener()->requestQuit();
+}
+}
