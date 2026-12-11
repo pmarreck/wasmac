@@ -3,6 +3,9 @@
 # default at https://<tailnet name>:9091 (WASMAC_TAILNET_PORT). Run it again
 # after changes to redeploy; `scripts/serve-on-tailnet --stop` takes it down.
 # Requires Linux, systemd and Tailscale.
+#
+# Disk images in .local/disks (ignored by Git) are offered to the page under
+# "On this server", so your phone can copy your own disks onto itself.
 set -eu
 CDPATH= cd "$(dirname "$0")/.."
 # Any arguments (--stop, --help, or a built site) go to the helper, which
@@ -13,4 +16,7 @@ fi
 mkdir -p .local
 # The out-link is a garbage-collector root for the build the service runs.
 nix build .#site --out-link .local/tailnet-site
+if [ -d .local/disks ]; then
+  exec nix run .#serve-tailnet -- "$(readlink -f .local/tailnet-site)" "$(pwd -P)/.local/disks"
+fi
 exec nix run .#serve-tailnet -- "$(readlink -f .local/tailnet-site)"

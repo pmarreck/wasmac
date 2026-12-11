@@ -2,20 +2,22 @@
 // data only: a disk image holding Executor's own 68k Browser application.
 //
 // 1. The page loads without errors and its service worker takes control.
-// 2. Importing the disk through the page's file input stores it.
+// 2. The server offers the disk (scripts/static-server.mjs, `disks`), and
+//    a tap on it under "On this server" stores it on the device.
 // 3. Playing it launches the application from the disk: the screen draws.
 // 4. A click on the menu bar opens a menu: input reaches the guest.
-// 5. Offline, the page reloads from its service worker and plays the
-//    stored disk again.
+// 5. Offline, the page reloads from its service worker, shows nothing
+//    "On this server", and plays the stored disk again.
 // 6. A tap plays the tone disk (scripts/make-tone-app.mjs), imported as a
-//    DiskCopy 4.2 image with tag data: the page stores the raw volume, the
-//    application starts, and sound it writes to the old Sound Driver reaches
-//    Web Audio.
+//    DiskCopy 4.2 image with tag data through the page's file input: the
+//    page stores the raw volume, the application starts, and sound it
+//    writes to the old Sound Driver reaches Web Audio.
 //
 // usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK OUT_DIR
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { copyFile, mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
 import { launchChromium, until } from './chromium.mjs';
 import { serve } from '../../scripts/static-server.mjs';
 
@@ -42,7 +44,10 @@ function diskCopy(bytes) {
   return image;
 }
 
-const server = await serve(resolve(site));
+// The folder of disks the server offers: both test disks.
+const offered = await mkdtemp(join(tmpdir(), 'wasmac-offered-'));
+for (const path of [disk, toneDisk]) await copyFile(path, join(offered, basename(path)));
+const server = await serve(resolve(site), { disks: offered });
 const browser = await launchChromium();
 let failed = false;
 let page = null;
@@ -98,16 +103,25 @@ try {
                   'the service worker controls the loaded page');
   check(true, 'page loads; service worker controls it');
 
-  // 2. Import.
+  // 2. Add the disk the server offers.
+  const offeredNames = () => page.evaluate(`[...document.querySelectorAll('#offered-disks .add')]
+    .map((b) => b.textContent)`);
+  const listed = await until(offeredNames, (names) => names.length === 2, 'the server offers two disks', 30000);
+  check(!(await page.evaluate(`document.getElementById('offered').hidden`)) &&
+        listed.includes(`Add ${basename(disk)}`), `offered: ${listed.join(', ')}`);
+  await page.evaluate(`[...document.querySelectorAll('#offered-disks .add')]
+    .find((b) => b.textContent === 'Add ${basename(disk)}').click()`);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'the disk is listed');
+  const status = await page.evaluate(`document.getElementById('status').textContent`);
+  check(/HFS volume “Wasmac Test”/.test(status), `added from the server: ${status}`);
+  check(JSON.stringify(await offeredNames()) === JSON.stringify([`Add ${basename(toneDisk)}`]),
+        'a disk on the device is no longer offered');
+
   const importDisk = async (path) => {
     const { root } = await page.cdp('DOM.getDocument');
     const { nodeId } = await page.cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#file' });
     await page.cdp('DOM.setFileInputFiles', { nodeId, files: [resolve(path)] });
   };
-  await importDisk(disk);
-  await page.wait(`document.querySelector('#disks .play') !== null`, 'the disk is listed');
-  const status = await page.evaluate(`document.getElementById('status').textContent`);
-  check(/HFS volume “Wasmac Test”/.test(status), `import: ${status}`);
 
   // 3. Play.
   const drawn = await play();
@@ -131,6 +145,7 @@ try {
                  { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
   await page.navigate(server.url);
   await page.wait(`document.querySelector('#disks .play') !== null`, 'offline: the stored disk is listed', 30000);
+  check(await page.evaluate(`document.getElementById('offered').hidden`), 'offline: nothing is offered');
   const again = await play().then(() => true, () => false);
   await capture('offline.png');
   check(again, 'offline: the page reloads and plays the stored disk');

@@ -49,9 +49,14 @@ main {
 #shelf[hidden] { display: none; }
 h1 { margin: 0; font-size: 2rem; letter-spacing: .04em; }
 .lede { margin: 0; opacity: .75; max-width: 28rem; }
-#disks { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; width: min(100%, 24rem); }
-#disks li { display: flex; gap: .5rem; align-items: center; }
-#disks .play { flex: 1; }
+#disks, #offered-disks { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; width: min(100%, 24rem); }
+#disks li, #offered-disks li { display: flex; gap: .5rem; align-items: center; }
+#disks .play, #offered-disks .add { flex: 1; }
+#offered { display: grid; justify-items: center; gap: .5rem; width: min(100%, 24rem); }
+#offered[hidden] { display: none; }
+#offered h2 { margin: 0; font-size: .9rem; font-weight: 600; opacity: .7; }
+button.add { background: transparent; color: var(--ink); border: 1px solid var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
 .button, button {
   font: inherit;
   color: var(--paper);

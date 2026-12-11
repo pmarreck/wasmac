@@ -7,9 +7,13 @@
 # can install and cache itself. Open it by that full name: Tailscale has no
 # certificate for the short machine name or the bare IP address.
 #
-# Usage: wasmac-serve-tailnet SITE   (SITE is a built site: nix build .#site)
+# Usage: wasmac-serve-tailnet SITE [DISKS]
 #        wasmac-serve-tailnet --stop
 #        wasmac-serve-tailnet --help
+#
+# SITE is a built site (nix build .#site). DISKS, a folder of the owner's own
+# disk images, is offered to the page under "On this server", so a phone on
+# the tailnet can copy one onto itself (see scripts/static-server.mjs).
 #
 # The server listens on 127.0.0.1 and Tailscale serves the same port number on
 # the tailnet. Funnel can only open ports 443, 8443 and 10000, and this script
@@ -23,7 +27,7 @@
 # tailscale, systemctl and systemd-run come from the host on purpose: they
 # must match the daemons already running there.
 
-usage='usage: wasmac-serve-tailnet SITE | --stop | --help'
+usage='usage: wasmac-serve-tailnet SITE [DISKS] | --stop | --help'
 port=${WASMAC_TAILNET_PORT:-9091}
 unit=wasmac-tailnet
 local_url="http://127.0.0.1:$port"
@@ -32,17 +36,25 @@ state=$state_dir/tailnet-port
 
 # Check the arguments before calling anything on the machine.
 case $# in
-  1) ;;
+  1|2) ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 case $1 in
-  -h|--help) echo "$usage"; exit 0 ;;
-  --stop) ;;
+  -h|--help) [ $# = 1 ] || { echo "$usage" >&2; exit 2; }; echo "$usage"; exit 0 ;;
+  --stop) [ $# = 1 ] || { echo "$usage" >&2; exit 2; } ;;
   -*) echo "Unknown option $1. $usage" >&2; exit 2 ;;
   *) if [ ! -f "$1/index.html" ] || [ ! -f "$1/executor.wasm" ]; then
        echo "$1 is not a built Wasmac site. $usage" >&2; exit 2
      fi ;;
 esac
+disks=
+if [ $# = 2 ]; then
+  if [ ! -d "$2" ]; then
+    echo "$2 is not a folder of disk images. $usage" >&2; exit 2
+  fi
+  # The service runs elsewhere, so it gets the absolute path.
+  disks=$(CDPATH='' cd -- "$2" && pwd -P)
+fi
 
 case $port in
   443|8443|10000)
@@ -96,9 +108,10 @@ name=$(tailscale status --json | jq -er '.Self.DNSName | rtrimstr(".")')
 origin="https://$name:$port"
 
 stop_unit
+environment=(--setenv=WASMAC_HOST=127.0.0.1 --setenv=WASMAC_PORT="$port")
+if [ -n "$disks" ]; then environment+=(--setenv=WASMAC_DISKS="$disks"); fi
 systemd-run --user --unit="$unit" --description='Wasmac on the tailnet' \
-  --setenv=WASMAC_HOST=127.0.0.1 --setenv=WASMAC_PORT="$port" \
-  "${server:?}" "$site"
+  "${environment[@]}" "${server:?}" "$site"
 
 # Wait up to ten seconds for the server to accept requests.
 ready=false
@@ -118,4 +131,5 @@ tailscale serve --bg --https="$port" "$local_url" >/dev/null
 # Verify through the tailnet name with certificate checking on.
 curl -fsS -o /dev/null "$origin/"
 echo "Serving $site"
+if [ -n "$disks" ]; then echo "Offering the disks in $disks"; fi
 echo "$origin"

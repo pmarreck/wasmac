@@ -80,3 +80,14 @@ certificate. Open the printed `https://<machine>.<tailnet>.ts.net:9091` on
 the phone. It refuses the ports Funnel can open to the Internet, and it only
 changes or removes a Tailscale entry it recorded as its own.
 `checks.serve-tailnet` tests this against fake daemons.
+
+### Your own disks on the server
+
+To get a disk onto a phone that does not have the file, put your own disk
+images in `.local/disks/` (ignored by Git) before running
+`scripts/serve-on-tailnet`. The page lists them under "On this server", and a
+tap copies one onto the device, where it stays like any imported disk. The
+folder is only served to devices on your tailnet. It is never part of the
+site build, and it shows nothing offline. Disks already on the device are not
+listed. To offer a different folder, pass it after the site:
+`nix run .#serve-tailnet -- SITE FOLDER`.

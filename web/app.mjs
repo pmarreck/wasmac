@@ -7,6 +7,8 @@ import { deleteDisk, identifyDisk, listDisks, loadDisk, saveDisk } from './libra
 const canvas = document.getElementById('screen');
 const shelf = document.getElementById('shelf');
 const list = document.getElementById('disks');
+const offeredSection = document.getElementById('offered');
+const offeredList = document.getElementById('offered-disks');
 const file = document.getElementById('file');
 const status = document.getElementById('status');
 
@@ -25,9 +27,53 @@ globalThis.wasmac = { state, audio };
 
 function say(text) { status.textContent = text; }
 
+// Disk images the server offers (scripts/static-server.mjs, WASMAC_DISKS):
+// the owner's own copies, served to their own devices. None offline.
+async function fetchOffered() {
+  try {
+    const response = await fetch('disks/index.json', { cache: 'no-store' });
+    const offered = response.ok ? await response.json() : [];
+    return Array.isArray(offered) ? offered.filter((d) => typeof d?.name === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+// Copies an offered disk onto this device.
+async function copyOffered(name, button) {
+  button.disabled = true;
+  say(`Copying ${name}…`);
+  try {
+    const response = await fetch(`disks/${encodeURIComponent(name)}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`the server answered ${response.status}`);
+    await addDisk(name, await response.arrayBuffer());
+  } catch (error) {
+    say(`Could not copy ${name}: ${error.message}`);
+    button.disabled = false;
+  }
+}
+
+// Each call draws the shelf from scratch once its data is in, and only the
+// latest call draws, so calls that overlap cannot list a disk twice.
+let shelfDrawing = 0;
 async function showShelf() {
+  const mine = ++shelfDrawing;
+  const disks = await listDisks();
+  const offered = await fetchOffered();
+  if (mine !== shelfDrawing) return;
+  const onDevice = new Set(disks.map((disk) => disk.name));
+  offeredList.replaceChildren(...offered.filter(({ name }) => !onDevice.has(name)).map(({ name }) => {
+    const item = document.createElement('li');
+    const add = document.createElement('button');
+    add.className = 'add';
+    add.textContent = `Add ${name}`;
+    add.addEventListener('click', () => copyOffered(name, add));
+    item.append(add);
+    return item;
+  }));
+  offeredSection.hidden = offeredList.children.length === 0;
   list.replaceChildren();
-  for (const disk of await listDisks()) {
+  for (const disk of disks) {
     const item = document.createElement('li');
     const play = document.createElement('button');
     play.className = 'play';

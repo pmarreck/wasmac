@@ -389,10 +389,10 @@
             '';
           });
 
-          # The page in headless Chromium, end to end: import the test disk,
-          # play it, click a menu, play it again offline, then import the tone
-          # disk as a DiskCopy 4.2 image, play it and hear it.  The output
-          # keeps the screenshots.
+          # The page in headless Chromium, end to end: add the test disk the
+          # server offers, play it, click a menu, play it again offline (with
+          # nothing offered), then import the tone disk as a DiskCopy 4.2
+          # image, play it and hear it.  The output keeps the screenshots.
           browser-page = pkgs.runCommand "wasmac-browser-page" {
             nativeBuildInputs = [ pkgs.nodejs ];
             CHROMIUM = pkgs.lib.getExe pkgs.chromium;

@@ -39,9 +39,10 @@ const proxyEntry = (port, target = `http://127.0.0.1:${port}`) => ({
 
 async function sandbox(config) {
   const dir = await mkdtemp(join(tmpdir(), 'serve-tailnet-'));
-  const bin = join(dir, 'bin'), site = join(dir, 'site');
+  const bin = join(dir, 'bin'), site = join(dir, 'site'), disks = join(dir, 'disks');
   await mkdir(bin);
   await mkdir(site);
+  await mkdir(disks);
   for (const [name, body] of Object.entries(fakes)) {
     await writeFile(join(bin, name), '#!/bin/sh\n' + body + '\n');
     await chmod(join(bin, name), 0o755);
@@ -53,19 +54,19 @@ async function sandbox(config) {
   await writeFile(join(dir, 'calls.log'), '');
   const state = join(dir, 'state', 'wasmac', 'tailnet-port');
   return {
-    site, state,
+    dir, site, disks, state,
     async record(port) {
       await mkdir(join(dir, 'state', 'wasmac'), {recursive: true});
       await writeFile(state, port + '\n');
     },
-    run(args, {port, active = false} = {}) {
+    run(args, {port, active = false, cwd} = {}) {
       const env = {...process.env, PATH: bin + ':' + process.env.PATH, HOME: dir,
         XDG_STATE_HOME: join(dir, 'state'), FAKE_LOG: join(dir, 'calls.log'),
         FAKE_SERVE_JSON: join(dir, 'serve.json'), FAKE_ACTIVE: active ? '1' : '0'};
       if (port !== undefined) env.WASMAC_TAILNET_PORT = String(port);
       else delete env.WASMAC_TAILNET_PORT;
       return new Promise((resolve, reject) => {
-        const child = spawn(helper, args, {env, stdio: ['ignore', 'pipe', 'pipe']});
+        const child = spawn(helper, args, {env, cwd, stdio: ['ignore', 'pipe', 'pipe']});
         let stderr = '';
         child.stderr.on('data', chunk => { stderr += chunk; });
         child.on('error', reject);
@@ -93,7 +94,9 @@ test('checks its arguments before calling anything', async () => {
   const help = await box.run(['--help'], {active: true});
   assert.equal(help.code, 0, help.stderr);
   assert.deepEqual(help.calls, []);
-  for (const args of [['--bogus'], [], [box.site, '--stop'], [box.site + '-missing']]) {
+  for (const args of [['--bogus'], [], [box.site, '--stop'], [box.site + '-missing'],
+                      [box.site, box.disks + '-missing'], [box.site, join(box.site, 'index.html')],
+                      ['--stop', box.disks], ['--help', box.disks], [box.site, box.disks, 'more']]) {
     const result = await box.run(args, {active: true});
     assert.equal(result.code, 2, `${JSON.stringify(args)}: ${result.stderr}`);
     assert.match(result.stderr, /usage:/);
@@ -156,6 +159,24 @@ test('publishing records the port before claiming it', async () => {
     assert.equal(changes.length, 2, changes.join('\n'));
     assert.match(changes[0], new RegExp(`^systemd-run .*--setenv=WASMAC_PORT=${port} `));
     assert.equal(changes[1], `tailscale serve --bg --https=${port} http://127.0.0.1:${port}`);
+  } finally {
+    server.close();
+  }
+});
+
+test('a folder of disks reaches the server as an absolute path', async () => {
+  const server = createServer((req, res) => res.end('ok'));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  try {
+    const box = await sandbox({});
+    // Given relative to where the helper runs; the service runs elsewhere.
+    const result = await box.run([box.site, 'disks'], {port, cwd: box.dir});
+    const start = result.calls.find(line => line.startsWith('systemd-run '));
+    assert.ok(start, result.stderr);
+    assert.match(start, new RegExp(` --setenv=WASMAC_DISKS=${box.disks} `));
+    const without = await (await sandbox({})).run([box.site], {port});
+    assert.doesNotMatch(without.calls.find(line => line.startsWith('systemd-run ')), /WASMAC_DISKS/);
   } finally {
     server.close();
   }
