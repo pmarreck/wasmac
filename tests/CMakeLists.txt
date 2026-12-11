@@ -44,6 +44,7 @@ set(NATIVE_TEST_SOURCES
         sound_legacy.cpp
         prefs_config_names.cpp
         tickspin.cpp
+        syncint.cpp
         sane.cpp
         localvolume_macbinary.cpp
         responsiveness.cpp
