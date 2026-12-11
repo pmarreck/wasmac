@@ -273,13 +273,40 @@
           doCheck = false;
         };
 
+        # The licenses of what the runtime (executor.wasm) is built from, for
+        # the site: Executor and its submodules, Boost, and Emscripten's C and
+        # C++ libraries. cxmon is GPL 2 or later, so the runtime is
+        # distributed under the GPL: the notice names where its source is.
+        runtimeLicenses = pkgs.runCommand "wasmac-runtime-licenses" { } ''
+          mkdir -p "$out"
+          em=${pkgs.emscripten}/share/emscripten
+          {
+            cat ${./docs/runtime-licenses-preamble.txt}
+            section() { printf '\n==== %s\n\n' "$1"; cat "$2"; }
+            section "Executor 2000 (Abacus Research & Development; Wolfgang Thaller)" ${./COPYING}
+            section "syn68k, the 68k recompiler" ${./syn68k/COPYING}
+            section "cxmon, the debugger (GPL 2 or later)" ${./cxmon/COPYING}
+            section "multiversal, the generated trap interfaces" ${./multiversal/COPYING}
+            section "CMakeRC, the compiled-in resources" ${./cmrc/LICENSE.txt}
+            section "LMDB" ${./lmdb/libraries/liblmdb/LICENSE}
+            section "lmdbxx" ${./lmdbxx/UNLICENSE}
+            printf '\n==== PowerCore, the PowerPC interpreter (Wolfgang Thaller)\n\n'
+            printf 'Its repository, https://github.com/autc04/PowerCore, states no license.\n'
+            printf '\n==== Boost %s\n\n' ${pkgs.boost.version}
+            tar -xOf ${pkgs.boost.src} --wildcards '*/LICENSE_1_0.txt'
+            section "Emscripten" "$em/LICENSE"
+            section "musl, Emscripten's C library" "$em/system/lib/libc/musl/COPYRIGHT"
+            section "libc++, Emscripten's C++ library" "$em/system/lib/libcxx/LICENSE.TXT"
+          } > "$out/licenses.txt"
+        '';
+
         # The page: web/ with the runtime, the StuffIt reader, icons and the
         # service worker's list of files (scripts/package-site.mjs).  It is published on the
         # web, so the build fails if it holds any player data: a file the
         # page would take as a disk, or one named like a disk, archive or
         # ROM (scripts/check-public-site.mjs).
         site = pkgs.runCommand "wasmac-site" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-          node ${./scripts/package-site.mjs} "$out" ${browserRuntime} ${./web} ${unpackWasm}
+          node ${./scripts/package-site.mjs} "$out" ${browserRuntime} ${./web} ${unpackWasm} ${runtimeLicenses}
           node ${./scripts/check-public-site.mjs} "$out"
         '';
 

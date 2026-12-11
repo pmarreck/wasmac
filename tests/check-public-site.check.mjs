@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findPlayerData } from '../scripts/check-public-site.mjs';
+import { findPlayerData, missingNotices } from '../scripts/check-public-site.mjs';
 
 const library = new URL('../web/library.mjs', import.meta.url);
 
@@ -59,4 +59,19 @@ test('finds a disk whatever its name, and files named like player data', async (
 test('refuses a folder that is not a built site', async () => {
   const root = await mkdtemp(join(tmpdir(), 'public-site-'));
   await assert.rejects(findPlayerData(root), /library\.mjs/);
+});
+
+test('a site must carry the license notices of what it ships', async () => {
+  const root = await site();
+  await writeFile(join(root, 'unpack.wasm'), new Uint8Array(16));
+  assert.deepEqual(await missingNotices(root), [
+    'licenses.txt (the runtime is under the GPL through cxmon)',
+    'unpack-licenses.txt (for unpack.wasm)',
+  ]);
+  await writeFile(join(root, 'licenses.txt'), 'Executor\n==== cxmon\nsome other license\n');
+  await writeFile(join(root, 'unpack-licenses.txt'), 'MIT\n');
+  assert.deepEqual(await missingNotices(root), ['licenses.txt (the runtime is under the GPL through cxmon)'],
+                   'a notice without the GPL text is not enough');
+  await writeFile(join(root, 'licenses.txt'), 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991\n');
+  assert.deepEqual(await missingNotices(root), []);
 });

@@ -31,6 +31,8 @@ jobs:
           nix build .#site --print-build-logs
           # Pages takes plain files: copy them out of the store, writable.
           cp -rL --no-preserve=mode result/. _site
+          # The exact source of this build, which licenses.txt points to.
+          printf 'https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > _site/source.txt
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

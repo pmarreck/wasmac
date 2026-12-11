@@ -1,0 +1,18 @@
+Wasmac: licenses of the software this site runs
+
+Wasmac's page runs Executor 2000, a Macintosh emulator, compiled to
+WebAssembly (executor.mjs and executor.wasm). That runtime is built from the
+components below, each under the license that follows its name. One of
+them, cxmon, is under the GNU General Public License version 2 or later, so
+the runtime as a whole is distributed under that license.
+
+Its complete source, with the build that makes this site (Nix, from
+flake.nix), is at https://github.com/pmarreck/wasmac. The exact commit this
+copy of the site was built from is named in source.txt beside this file
+when the site comes from the GitHub Pages workflow.
+
+The StuffIt reader (unpack.wasm) is built from Rust crates whose licenses
+are in unpack-licenses.txt beside this file.
+
+No Macintosh software, ROM or game is part of this site: players bring
+their own disks, which stay on their devices.

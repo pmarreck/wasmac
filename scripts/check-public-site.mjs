@@ -2,7 +2,9 @@
 // itself would accept as a Macintosh disk (identifyDisk, from the site's own
 // library.mjs), a file named like a disk image, archive or ROM, or a disks
 // folder. The site is published on the web; players' disks stay on their
-// devices. The Nix site build runs this, so such a site is never built.
+// devices. It also refuses a site without the license notices of the
+// software it ships. The Nix site build runs this, so such a site is never
+// built.
 //
 // usage: node scripts/check-public-site.mjs SITE_DIR
 
@@ -43,6 +45,19 @@ export async function findPlayerData(site) {
   return found;
 }
 
+// The license notices the site lacks, each named with why it is needed;
+// empty when it has them all. The runtime links cxmon (GPL 2 or later), so
+// its notice must carry the GPL's text.
+export async function missingNotices(site) {
+  const read = (name) => readFile(join(site, name), 'utf8').catch(() => null);
+  const missing = [];
+  if (!(await read('licenses.txt'))?.includes('GNU GENERAL PUBLIC LICENSE'))
+    missing.push('licenses.txt (the runtime is under the GPL through cxmon)');
+  if (await stat(join(site, 'unpack.wasm')).catch(() => null) && (await read('unpack-licenses.txt')) === null)
+    missing.push('unpack-licenses.txt (for unpack.wasm)');
+  return missing;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const site = process.argv[2];
   if (!site || process.argv.length > 3) {
@@ -53,6 +68,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   for (const { path, reason } of found) console.error(`${path}: ${reason}`);
   if (found.length) {
     console.error('A public site must not hold player data (disks, archives, ROMs).');
+    process.exit(1);
+  }
+  const missing = await missingNotices(site);
+  for (const notice of missing) console.error(`missing ${notice}`);
+  if (missing.length) {
+    console.error('A public site must carry the license notices of the software it ships.');
     process.exit(1);
   }
 }

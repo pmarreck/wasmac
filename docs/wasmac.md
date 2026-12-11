@@ -32,7 +32,11 @@ from that build.
    `unpack.wasm`, built from `unpack/` over the
    [stuffit](https://github.com/benletchford/stuffit-rs) crate (MIT or
    Apache-2.0); the site ships the licenses of the crates it is built from
-   as `unpack-licenses.txt`.
+   as `unpack-licenses.txt`. Its `licenses.txt` holds those of the runtime:
+   Executor and its submodules, Boost and Emscripten's libraries. cxmon is
+   GPL 2 or later, so the runtime is distributed under the GPL; the Pages
+   workflow writes the exact source commit to `source.txt`, and the site
+   build refuses a site without these notices.
 
    Many games are archived as their own files, with no disk image. Then the
    page makes a disk of them, named after their one folder or else the

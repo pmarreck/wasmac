@@ -400,3 +400,16 @@ dialog h2 { margin-bottom: 1.25rem; font-size: 1.25rem; }
 @media (prefers-reduced-motion: reduce) {
   .card, .floppy { transition: none; }
 }
+
+/* ---- Colophon --------------------------------------------------------- */
+.colophon {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.colophon p { margin: 0; max-width: 40rem; }
+.colophon a { color: inherit; text-underline-offset: .15em; }
+.colophon a:hover { color: var(--ink); }
