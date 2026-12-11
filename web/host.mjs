@@ -15,7 +15,7 @@ export const SCREEN = { width: 512, height: 342 };
 const MIN_PRESS_MS = 60;
 
 // `pointerMode` is 'direct' or 'trackpad' (web/pointer.mjs).
-export async function startMac({ canvas, audio, disk, screen = SCREEN, depth = 1, pointerMode = 'direct',
+export async function startMac({ canvas, audio, disk, app = null, screen = SCREEN, depth = 1, pointerMode = 'direct',
                                  onLog = () => {}, onExit = () => {} }) {
   const { default: createExecutor } = await import('./executor.mjs');
 
@@ -172,6 +172,9 @@ export async function startMac({ canvas, audio, disk, screen = SCREEN, depth = 1
   FS.writeFile('/home/web_user/.executor/Configuration/ExecutorDefault.ecf',
                'Options = {NoWarn32};\n');
   const args = ['--size', `${screen.width}x${screen.height}`, '--bpp', String(depth)];
+  // The program to run from the disk ("Folder:Application"); without it,
+  // Executor runs the first one it finds.
+  if (app) args.push('--app', app);
   if (disk) {
     FS.mkdirTree('/disks');
     FS.writeFile(`/disks/${disk.name}`, new Uint8Array(disk.bytes));

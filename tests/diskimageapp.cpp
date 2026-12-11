@@ -132,3 +132,51 @@ TEST(DiskImageApp, otherFilesAreNotImages)
     std::ofstream(text) << "not a disk image\n";
     EXPECT_FALSE(applicationOnDiskImage(text.string()));
 }
+
+TEST(DiskImageApp, findsAnApplicationByItsPath)
+{
+    INTEGER v = mount(formattedImage("paths.dsk", "Path Test"));
+    ASSERT_NE(0, v);
+    create(v, rootDirID, "Installer", "APPL"_4);
+    LONGINT game = createFolder(v, "Game");
+    create(v, game, "Play Me", "APPL"_4);
+    create(v, game, "Notes", "TEXT"_4);
+
+    auto app = applicationAtPath(v, "Game:Play Me");
+    ASSERT_TRUE(app);
+    EXPECT_EQ("Play Me", name(*app));
+    EXPECT_EQ(game, app->parID);
+    app = applicationAtPath(v, "Installer");
+    ASSERT_TRUE(app);
+    EXPECT_EQ(rootDirID, app->parID);
+
+    EXPECT_FALSE(applicationAtPath(v, "Game:Notes")) << "not an application";
+    EXPECT_FALSE(applicationAtPath(v, "Game")) << "a folder";
+    EXPECT_FALSE(applicationAtPath(v, "Game:Missing"));
+    EXPECT_FALSE(applicationAtPath(v, "Installer:Play Me")) << "a file is not a folder";
+    EXPECT_FALSE(applicationAtPath(v, "")) << "no name";
+    EXPECT_FALSE(applicationAtPath(v, "Game:")) << "no name at the end";
+}
+
+TEST(DiskImageApp, launchesTheNamedApplication)
+{
+    fs::path image = formattedImage("named.dsk", "Named Test");
+    INTEGER v = mount(image);
+    ASSERT_NE(0, v);
+    create(v, rootDirID, "Patcher", "APPL"_4);
+    LONGINT game = createFolder(v, "Game");
+    create(v, game, "The Game", "APPL"_4);
+    ASSERT_EQ(noErr, UnmountVol(nullptr, v));
+
+    ROMlib_diskApplication = "Game:The Game";
+    auto app = applicationOnDiskImage(image.string());
+    ASSERT_TRUE(app);
+    EXPECT_EQ("The Game", name(*app));
+    ASSERT_EQ(noErr, UnmountVol(nullptr, app->vRefNum));
+
+    ROMlib_diskApplication = "Game:Gone";
+    app = applicationOnDiskImage(image.string());
+    ROMlib_diskApplication.clear();
+    ASSERT_TRUE(app);
+    EXPECT_EQ("Patcher", name(*app)) << "a missing one falls back to the first";
+}

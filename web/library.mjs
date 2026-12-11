@@ -85,7 +85,7 @@ export function identifyDisk(bytes) {
 // MacRoman 0x80-0xFF.
 const MAC_ROMAN_HIGH = 'ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\u00a0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\uf8ffÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ';
 
-function macRoman(bytes, offset, length) {
+export function macRoman(bytes, offset, length) {
   const data = new Uint8Array(bytes, offset, Math.min(length, 27));
   let s = '';
   for (const b of data) s += b < 0x80 ? String.fromCharCode(b) : MAC_ROMAN_HIGH[b - 0x80];

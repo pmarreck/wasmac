@@ -51,3 +51,19 @@ test('screenFor: the disk\'s screen, unless the address names a usable one', () 
   assert.deepEqual(screenFor(prefs, 'Color.dsk', '?screen=100x100&depth=3'), { screen: { width: 640, height: 480 }, depth: 8 });
   assert.equal(SCREENS.classic.depth, 1);
 });
+
+test('each disk remembers the program chosen on it, among those it holds', () => {
+  const prefs = createPrefs(storage());
+  const apps = [{ path: 'Patcher' }, { path: 'Game:Play' }];
+  assert.equal(prefs.program('Game.dsk', apps), null, 'nothing chosen yet');
+  prefs.setProgram('Game.dsk', 'Game:Play');
+  assert.equal(prefs.program('Game.dsk', apps), 'Game:Play');
+  assert.equal(prefs.program('Game.dsk', [{ path: 'Other' }]), null, 'a choice the disk no longer holds');
+  assert.equal(prefs.program('Other.dsk', apps), null);
+  prefs.setScreen('Game.dsk', 'color');
+  prefs.forget('Game.dsk');
+  assert.equal(prefs.program('Game.dsk', apps), null, 'forgotten with the disk');
+  assert.equal(prefs.screenName('Game.dsk'), 'classic');
+  assert.equal(createPrefs(storage({ 'wasmac.programs': '[1,2]' })).program('0', [{ path: 2 }]), null,
+               'a damaged store reads as nothing chosen');
+});

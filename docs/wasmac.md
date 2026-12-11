@@ -40,8 +40,14 @@ from that build.
    `executor-tool mkdisk` also uses) runs in a runtime of its own, with each
    file's resource fork and Finder information taken from the archive (a
    StuffIt entry's own, or a Mac zip's `__MACOSX/._Name` companions).
-3. Tap the disk's floppy. The first application on the disk starts. Sound
-   starts with that tap.
+3. Tap the disk's floppy. The application on the disk starts; sound starts
+   with that tap. When the disk holds several (a game beside its updater,
+   say), the page asks which to run and remembers the one picked; the
+   floppy's options change it. The page reads the programs from the disk's
+   catalog itself (`web/volume.mjs`) and tells Executor which to run with
+   `--app Folder:Application`; without that option Executor runs the first
+   one it finds, searching the root folder first, then each folder in
+   catalog order.
 
 Each disk on the shelf is drawn as a floppy with a typed label; "Add a disk"
 is the blank one, and disks a server offers wait in their sleeves under "On

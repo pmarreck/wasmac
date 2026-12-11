@@ -7,19 +7,22 @@ export const SCREENS = Object.freeze({
   color: Object.freeze({ width: 640, height: 480, depth: 8, label: '256 colors, 640 × 480' }),
 });
 
-const KEYS = Object.freeze({ touch: 'wasmac.touch', keypad: 'wasmac.keypad', screens: 'wasmac.screens' });
+const KEYS = Object.freeze({ touch: 'wasmac.touch', keypad: 'wasmac.keypad', screens: 'wasmac.screens',
+                             programs: 'wasmac.programs' });
 
 export function createPrefs(storage) {
   const read = (key) => { try { return storage.getItem(key); } catch { return null; } };
   const write = (key, value) => { try { storage.setItem(key, value); } catch { /* private mode */ } };
-  const screens = () => {
+  // A map of disk name -> value kept under `key`; damaged reads as empty.
+  const perDisk = (key) => {
     try {
-      const all = JSON.parse(read(KEYS.screens) ?? '{}');
-      return all && typeof all === 'object' ? all : {};
+      const all = JSON.parse(read(key) ?? '{}');
+      return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
     } catch {
       return {};
     }
   };
+  const screens = () => perDisk(KEYS.screens);
   return {
     get touch() { return read(KEYS.touch) === 'direct' ? 'direct' : 'trackpad'; },
     set touch(mode) { write(KEYS.touch, mode === 'direct' ? 'direct' : 'trackpad'); },
@@ -36,11 +39,24 @@ export function createPrefs(storage) {
       all[disk] = name;
       write(KEYS.screens, JSON.stringify(all));
     },
+    // The program chosen to run from `disk` (its path on the disk), if it
+    // is still among `applications` (web/volume.mjs); else null.
+    program(disk, applications) {
+      const path = perDisk(KEYS.programs)[disk];
+      return applications.some((app) => app.path === path) ? path : null;
+    },
+    setProgram(disk, path) {
+      const all = perDisk(KEYS.programs);
+      all[disk] = path;
+      write(KEYS.programs, JSON.stringify(all));
+    },
     // Drops what was set for a disk that is gone.
     forget(disk) {
-      const all = screens();
-      delete all[disk];
-      write(KEYS.screens, JSON.stringify(all));
+      for (const key of [KEYS.screens, KEYS.programs]) {
+        const all = perDisk(key);
+        delete all[disk];
+        write(key, JSON.stringify(all));
+      }
     },
   };
 }

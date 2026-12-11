@@ -80,11 +80,21 @@
   <dialog id="disk-dialog" aria-labelledby="disk-title">
     <form method="dialog">
       <h2 id="disk-title"></h2>
+      <div id="disk-program" class="settings" hidden></div>
       <div id="disk-screen" class="settings"></div>
       <div class="actions">
         <button id="remove-disk" class="danger" type="button">Remove from this device</button>
         <button class="primary" value="done">Done</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="program-dialog" aria-labelledby="program-title">
+    <form method="dialog">
+      <h2 id="program-title">Which program?</h2>
+      <p class="note">This disk holds several. Wasmac remembers the one you pick; its options change it.</p>
+      <div id="program-list" class="program-list"></div>
+      <div class="actions"><button class="quiet" value="">Cancel</button></div>
     </form>
   </dialog>
 </main>

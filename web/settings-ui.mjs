@@ -74,6 +74,24 @@ export function renderDeviceSettings(container, prefs, on = () => {}) {
 }
 
 // The screen `disk` plays on. `note` explains when a change applies.
+// Where a program sits on its disk, for people: its folders, outermost
+// first, or the top of the disk.
+export function programPlace(app) {
+  const folders = app.path.split(':').slice(0, -1);
+  return folders.length ? `In ${folders.join(' › ')}` : 'At the top of the disk';
+}
+
+// Which of the programs on `disk` (web/volume.mjs's applications) to run.
+export function renderProgramChoice(container, prefs, disk, applications, { note } = {}) {
+  container.replaceChildren(choice({
+    legend: 'Program',
+    value: prefs.program(disk, applications),
+    options: applications.map((app) => ({ value: app.path, label: app.name, hint: programPlace(app) })),
+    note,
+    change: (path) => prefs.setProgram(disk, path),
+  }));
+}
+
 export function renderScreenChoice(container, prefs, disk, { note, on = () => {} } = {}) {
   container.replaceChildren(choice({
     legend: 'Screen',

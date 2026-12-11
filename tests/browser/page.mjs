@@ -19,11 +19,14 @@
 //    input: the page finds it, stores the raw volume, the application
 //    starts, and sound it writes to the old Sound Driver reaches Web Audio.
 //    Then the disk made of the archive's files plays the tone too: the
-//    application kept its type, creator and resource fork.
+//    application kept its type, creator and resource fork. Then a disk of
+//    three programs, whose first (the one Executor finds first) is not the
+//    tone: the page asks which to run, runs the one picked, and remembers
+//    it the next time.
 // 7. ?screen=640x480&depth=8 on the address starts the Mac with that
 //    screen, as color games need.
 //
-// usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK TONE_APP_SIT OUT_DIR
+// usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK TONE_APP_SIT APPS_DISK OUT_DIR
 
 import { copyFile, mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -32,8 +35,8 @@ import { basename, join, resolve } from 'node:path';
 import { launchChromium, until } from './chromium.mjs';
 import { serve } from '../../scripts/static-server.mjs';
 
-const [site, disk, toneDisk, toneSit, out] = process.argv.slice(2);
-if (!site || !disk || !toneDisk || !toneSit || !out) {
+const [site, disk, toneDisk, toneSit, appsDisk, out] = process.argv.slice(2);
+if (!site || !disk || !toneDisk || !toneSit || !appsDisk || !out) {
   console.error('usage: page.mjs SITE_DIR DISK TONE_DISK TONE_SIT OUT_DIR');
   process.exit(2);
 }
@@ -118,6 +121,11 @@ try {
   const capture = async (name) => {
     const url = await page.evaluate(`document.getElementById('screen').toDataURL('image/png')`);
     await writeFile(join(out, name), Buffer.from(url.split(',')[1], 'base64'));
+  };
+  // The whole page, for what is drawn around the Mac's screen.
+  const snapshot = async (name) => {
+    const { data } = await page.cdp('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(out, name), Buffer.from(data, 'base64'));
   };
   // Dark pixels where an application's menu titles go. The bare desktop's
   // menu bar is blank here, so this tells an application that has drawn
@@ -265,18 +273,25 @@ try {
   const name = 'wasmac-tone.dc42';
   await writeFile(join(out, 'wasmac-tone.zip'), zipOf(name, diskCopy(tone)));
   await importDisk(join(out, 'wasmac-tone.zip'));
-  // A real tap on a disk's floppy, then the tone from its application.
-  const tapAndListen = async (diskName) => {
-    const button = await until(() => page.evaluate(`(() => {
-      const b = [...document.querySelectorAll('#disks .play')].find((b) => b.getAttribute('aria-label') === 'Play ${diskName}');
+  // A real tap (a gesture, as audio needs) on the element `find` returns.
+  const tap = async (find, what) => {
+    const at = await until(() => page.evaluate(`(() => {
+      const b = (${find})();
       if (!b) return null;
       const r = b.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    })()`), Boolean, `${diskName} is listed`, 30000);
+    })()`), Boolean, what, 30000);
     for (const type of ['mousePressed', 'mouseReleased'])
-      await page.cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...button });
-    const heard = await page.wait(`wasmac.audio.running && wasmac.audio.played >= 20`, 'the tone plays', 60000)
-      .then(() => true, () => false);
+      await page.cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...at });
+  };
+  const playButton = (diskName) => `() => [...document.querySelectorAll('#disks .play')]
+    .find((b) => b.getAttribute('aria-label') === 'Play ${diskName}')`;
+  const listen = () => page.wait(`wasmac.audio.running && wasmac.audio.played >= 20`, 'the tone plays', 60000)
+    .then(() => true, () => false);
+  // A tap on a disk's floppy, then the tone from its application.
+  const tapAndListen = async (diskName) => {
+    await tap(playButton(diskName), `${diskName} is listed`);
+    const heard = await listen();
     const audio = await page.evaluate(`({ played: wasmac.audio.played, dropped: wasmac.audio.dropped,
       running: wasmac.audio.running })`);
     return { heard, audio };
@@ -292,6 +307,26 @@ try {
   await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
   const fromFiles = await tapAndListen(madeName);
   check(fromFiles.heard, `the disk made of the archive's files plays the tone: ${JSON.stringify(fromFiles.audio)}`);
+
+  // A disk of several programs: asked once, then remembered.
+  await page.navigate(server.url);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
+  await importDisk(appsDisk);
+  await tap(playButton(basename(appsDisk)), 'the disk of programs is listed');
+  await page.wait(`document.getElementById('program-dialog').open`, 'the page asks which program', 30000);
+  const offered = await page.evaluate(`[...document.querySelectorAll('#program-list .program')].map((b) => b.dataset.path)`);
+  await snapshot('program-chooser.png');
+  check(JSON.stringify(offered) === JSON.stringify(['Installer', 'Game:Wasmac Tone', 'Game:Data:Extra:Editor']),
+        `a disk of three programs asks which to run: ${offered.join(', ')}`);
+  await tap(`() => document.querySelector('#program-list .program[data-path="Game:Wasmac Tone"]')`, 'the tone program');
+  const picked = await listen();
+  check(picked, `the program picked runs (the tone, not the first, Installer): ${JSON.stringify(
+    await page.evaluate(`({ played: wasmac.audio.played, log: wasmac.state.log.slice(-3) })`))}`);
+  await page.navigate(server.url);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
+  const remembered = await tapAndListen(basename(appsDisk));
+  const askedAgain = await page.evaluate(`document.getElementById('program-dialog').open`);
+  check(remembered.heard && !askedAgain, `the next time, it runs without asking: ${JSON.stringify({ ...remembered.audio, askedAgain })}`);
 
   // 7. A larger color screen, from the address.
   await page.navigate(`${server.url}?screen=640x480&depth=8`);

@@ -9,7 +9,8 @@ import { buildDisk, volumeNameFor } from './diskbuild.mjs';
 import { createKeypad } from './keypad.mjs';
 import { createPrefs, screenFor } from './prefs.mjs';
 import { diskTile, floppy, labelName, offeredTile } from './shelf.mjs';
-import { renderDeviceSettings, renderScreenChoice } from './settings-ui.mjs';
+import { programPlace, renderDeviceSettings, renderProgramChoice, renderScreenChoice } from './settings-ui.mjs';
+import { applications } from './volume.mjs';
 
 const $ = (id) => document.getElementById(id);
 const library = $('library'), list = $('disks'), empty = $('empty');
@@ -139,15 +140,48 @@ $('open-settings').addEventListener('click', () => {
   $('settings-dialog').showModal();
 });
 
-// A disk's options: its screen, and removing it.
+// A disk's options: which of its programs runs (when it holds several),
+// its screen, and removing it.
 let optionsFor = null;
-function showDiskOptions(name) {
+async function showDiskOptions(name) {
   optionsFor = name;
   $('disk-title').textContent = labelName(name);
+  const bytes = await loadDisk(name);
+  const apps = bytes ? applications(bytes) : [];
+  $('disk-program').hidden = apps.length < 2;
+  if (apps.length > 1)
+    renderProgramChoice($('disk-program'), prefs, name, apps, { note: 'The one that runs when you play this disk.' });
   renderScreenChoice($('disk-screen'), prefs, name, {
     note: 'Classic suits games for the first Macintoshes; Color suits games made for the Macintosh II.',
   });
   $('disk-dialog').showModal();
+}
+
+// Asks which of a disk's programs to run: the path of the one picked, or
+// null for none. Each choice is a tap, so it may start audio.
+function chooseProgram(apps) {
+  const dialog = $('program-dialog');
+  const list = $('program-list');
+  list.replaceChildren(...apps.map((app) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'program';
+    button.dataset.path = app.path;
+    const name = document.createElement('span');
+    name.className = 'program-name';
+    name.textContent = app.name;
+    const place = document.createElement('span');
+    place.className = 'program-place';
+    place.textContent = programPlace(app);
+    button.append(name, place);
+    button.addEventListener('click', () => { audio.unlock(); dialog.close(app.path); });
+    return button;
+  }));
+  dialog.returnValue = '';
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue || null), { once: true });
+    dialog.showModal();
+  });
 }
 $('remove-disk').addEventListener('click', async () => {
   const name = optionsFor;
@@ -173,12 +207,20 @@ async function play(name) {
   audio.unlock();  // inside the tap, as iPhone Safari requires
   const bytes = await loadDisk(name);
   if (!bytes) { say(`${name} is gone.`); return; }
+  // A disk of several programs runs the one chosen for it, asking once.
+  const apps = applications(bytes);
+  let app = apps.length > 1 ? prefs.program(name, apps) : null;
+  if (apps.length > 1 && !app) {
+    app = await chooseProgram(apps);
+    if (!app) return;
+    prefs.setProgram(name, app);
+  }
   library.hidden = true;
   stage.hidden = false;
   state.phase = 'playing';
   state.disk = name;
   state.mac = await startMac({
-    canvas, audio, disk: { name, bytes }, pointerMode: prefs.touch,
+    canvas, audio, disk: { name, bytes }, app, pointerMode: prefs.touch,
     ...screenFor(prefs, name, location.search),
     onLog: (line) => { state.log.push(line); if (state.log.length > 200) state.log.shift(); },
     onExit: () => { state.phase = 'exited'; keep().finally(() => location.reload()); },

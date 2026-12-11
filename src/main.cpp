@@ -35,6 +35,7 @@
 #include <quickdraw/image.h>
 #include <rsys/dump.h>
 #include <file/file.h>
+#include <file/diskimageapp.h>
 #include <file/localvolume/filestamp.h>
 #include <ctl/ctl.h>
 #include <print/print.h>
@@ -354,6 +355,10 @@ static std::vector<std::string> parseCommandLine(int& argc, char **argv)
         )
 #endif
         ("nobrowser", po::bool_switch(&ROMlib_nobrowser), "don't run Browser")
+        ("app", po::value(&ROMlib_diskApplication),
+            "the application to run from the disk image given as the program, as its "
+            "path on the disk (Folder:Application); without it, the first application "
+            "found, searching the root folder first")
         ("dont-use-inodes", po::bool_switch(&dontUseInodes),
             "identify files by host name and kind instead of inode")
         ("sticky", po::bool_switch(&ROMlib_sticky_menus_p), "sticky menus")
