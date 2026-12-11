@@ -6,7 +6,11 @@
 // usage: CHROMIUM=path node scripts/chromium-play.mjs SITE_DIR DISK OUT_DIR [SECONDS]
 //        (WASMAC_QUERY, such as screen=640x480&depth=8, goes on the page's address;
 //        WASMAC_APP, a program's path on the disk, answers the page when it
-//        asks which of several to run)
+//        asks which of several to run; WASMAC_STEPS, as JSON, is a list of
+//        {"at": seconds, "click": [h, v]} or {"at": seconds, "key":
+//        {"code", "key", "keyCode", "modifiers"}}, done as their times pass, each followed
+//        a second later by a saved frame, step-N.png; with steps the mouse
+//        stays where it last clicked instead of sweeping the screen)
 
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -63,12 +67,35 @@ try {
     x: box.x + (h + 0.5) * box.w / box.width, y: box.y + (v + 0.5) * box.h / box.height,
   });
 
+  const steps = JSON.parse(process.env.WASMAC_STEPS ?? '[]');
+  const sweep = steps.length === 0;
+  const stepShots = [];
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const started = Date.now();
-  let shot = 0;
+  let shot = 0, done = 0;
   while (Date.now() - started < Number(seconds) * 1000) {
     const t = (Date.now() - started) / 1000;
     // Sweep the mouse in a slow figure eight over the lower screen.
-    await mouse('mouseMoved', 256 + 180 * Math.sin(t), 250 + 60 * Math.sin(2 * t));
+    if (sweep) await mouse('mouseMoved', 256 + 180 * Math.sin(t), 250 + 60 * Math.sin(2 * t));
+    while (steps.length && t >= steps[0].at) {
+      const step = steps.shift();
+      if (step.click) {
+        const [h, v] = step.click;
+        await mouse('mouseMoved', h, v);
+        await mouse('mousePressed', h, v);
+        await pause(100);
+        await mouse('mouseReleased', h, v);
+      }
+      if (step.key) {
+        // modifiers is CDP's bit mask: 1 Alt, 2 Control, 4 Meta, 8 Shift.
+        const { code, key, keyCode, modifiers = 0 } = step.key;
+        await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', code, key, windowsVirtualKeyCode: keyCode, modifiers });
+        await pause(100);
+        await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode: keyCode, modifiers });
+      }
+      stepShots.push({ at: t + 1, name: `step-${String(++done).padStart(2, '0')}.png` });
+    }
+    while (stepShots.length && t >= stepShots[0].at) await capture(stepShots.shift().name);
     if (Math.floor(t) % 5 === 0 && Math.floor(t) / 5 >= shot) {
       await capture(`frame-${String(shot).padStart(2, '0')}.png`);
       shot++;
