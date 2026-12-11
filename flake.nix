@@ -396,7 +396,8 @@
           # The page in headless Chromium, end to end: add the test disk the
           # server offers, play it, click a menu, play it again offline (with
           # nothing offered), then import the tone disk as a DiskCopy 4.2
-          # image, play it and hear it.  The output keeps the screenshots.
+          # image inside a zip, play it and hear it.  The output keeps the
+          # screenshots.
           browser-page = pkgs.runCommand "wasmac-browser-page" {
             nativeBuildInputs = [ pkgs.nodejs ];
             CHROMIUM = pkgs.lib.getExe pkgs.chromium;
@@ -414,8 +415,9 @@
 
           # The page's modules and the static server, under Node: the
           # pointer modes (web/pointer.mjs), which files are disks and the
-          # volume each yields (web/library.mjs), the public site's check for
-          # player data, and the server's types, doubled slashes and refusals.
+          # volume each yields (web/library.mjs), the disks found inside
+          # archives (web/archive.mjs), the public site's check for player
+          # data, and the server's types, doubled slashes and refusals.
           page-units = let
             src = pkgs.lib.fileset.toSource {
               root = ./.;
@@ -424,13 +426,15 @@
                 ./tests/pointer.check.mjs ./web/pointer.mjs
                 ./tests/library.check.mjs ./web/library.mjs
                 ./tests/check-public-site.check.mjs ./scripts/check-public-site.mjs
+                ./tests/archive.check.mjs ./web/archive.mjs
               ];
             };
           in pkgs.runCommand "wasmac-page-units" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"
             node --test ${src}/tests/static-server.check.mjs ${src}/tests/pointer.check.mjs \
-              ${src}/tests/library.check.mjs ${src}/tests/check-public-site.check.mjs
+              ${src}/tests/library.check.mjs ${src}/tests/check-public-site.check.mjs \
+              ${src}/tests/archive.check.mjs
             touch "$out"
           '';
 

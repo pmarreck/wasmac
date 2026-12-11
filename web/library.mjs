@@ -39,6 +39,15 @@ export function loadDisk(name) {
   return transaction('readonly', (store) => store.get(name)).then((d) => d?.bytes ?? null);
 }
 
+// `name`, or "name 2", "name 3"... (before any extension), whichever is
+// not in `taken`, a Set of the names already on the device.
+export function freeName(name, taken) {
+  if (!taken.has(name)) return name;
+  const dot = name.lastIndexOf('.');
+  const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+  for (let n = 2; ; n++) if (!taken.has(`${stem} ${n}${extension}`)) return `${stem} ${n}${extension}`;
+}
+
 export function saveDisk(name, bytes, added = Date.now()) {
   return transaction('readwrite', (store) => store.put({ name, bytes, added }));
 }

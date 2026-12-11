@@ -2,7 +2,8 @@
 
 import { startMac } from './host.mjs';
 import { MacAudio } from './audio.mjs';
-import { deleteDisk, identifyDisk, listDisks, loadDisk, saveDisk } from './library.mjs';
+import { deleteDisk, freeName, listDisks, loadDisk, saveDisk } from './library.mjs';
+import { findDisks } from './archive.mjs';
 
 const canvas = document.getElementById('screen');
 const shelf = document.getElementById('shelf');
@@ -100,17 +101,34 @@ file.addEventListener('change', async () => {
   await addDisk(chosen.name, await chosen.arrayBuffer());
 });
 
-// Stores a disk image on this device as the raw volume Executor mounts.
+// Stores every disk in the file `name` (a disk image, or an archive holding
+// some) on this device, as the raw volumes Executor mounts. A disk named
+// like one already here gets a new name rather than replacing it, so the
+// games saved on the one here survive.
 async function addDisk(name, bytes) {
-  const disk = identifyDisk(bytes);
-  if (!disk) {
-    say(`${name} is not a Macintosh disk image (HFS or MFS).`);
+  let disks;
+  try {
+    disks = await findDisks(name, bytes);
+  } catch (error) {
+    say(error.message);
     return;
   }
-  await saveDisk(name, disk.volume);
-  say(`Added ${name} (${disk.kind} volume “${disk.volumeName}”).`);
+  if (disks.length === 0) {
+    say(`${name} holds no Macintosh disk image (HFS or MFS).`);
+    return;
+  }
+  const taken = new Set((await listDisks()).map((disk) => disk.name));
+  const added = [];
+  for (const disk of disks) {
+    const stored = freeName(disk.name, taken);
+    taken.add(stored);
+    await saveDisk(stored, disk.volume);
+    added.push(`${stored} (${disk.kind} volume “${disk.volumeName}”)`);
+  }
+  say(`Added ${added.join(', ')}.`);
   showShelf();
 }
+
 
 async function play_(name) {
   audio.unlock();  // inside the tap, as iPhone Safari requires

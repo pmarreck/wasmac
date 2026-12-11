@@ -24,8 +24,11 @@ from that build.
 2. "Add a disk image…" and choose a raw HFS or MFS image (`.dsk`, `.img`,
    `.image`), such as an 800K floppy image of exactly 819,200 bytes, or a
    DiskCopy 4.2 image. The page stores the raw volume: it removes a DiskCopy
-   header and tag data, which Executor cannot mount around. It cannot open
-   archives such as StuffIt (`.sit`); unpack those first.
+   header and tag data, which Executor cannot mount around. It also looks
+   inside zip archives, and archives within them, and adds every disk it
+   finds; a disk named like one already on the device gets a new name, so
+   the games saved on that one survive. It does not open StuffIt (`.sit`)
+   archives yet: unpack those on a computer first.
 3. Tap "Play". The first application on the disk starts. Sound starts with
    that tap.
 

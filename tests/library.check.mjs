@@ -3,7 +3,7 @@
 // nothing else.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { identifyDisk } from '../web/library.mjs';
+import { freeName, identifyDisk } from '../web/library.mjs';
 
 const BLOCK = 512;
 
@@ -74,4 +74,12 @@ test('refuses what is not a disk', () => {
   const short = diskCopy(volume(0x4244, 'Cut'), 0);
   new DataView(short.buffer).setUint32(0x40, 16 * BLOCK);
   assert.equal(identifyDisk(short.buffer), null);
+});
+
+test('a new disk named like one on the device gets a free name, not its place', () => {
+  assert.equal(freeName('Game.dsk', new Set()), 'Game.dsk');
+  assert.equal(freeName('Game.dsk', new Set(['Game.dsk'])), 'Game 2.dsk');
+  assert.equal(freeName('Game.dsk', new Set(['Game.dsk', 'Game 2.dsk'])), 'Game 3.dsk');
+  assert.equal(freeName('Disk', new Set(['Disk'])), 'Disk 2');
+  assert.equal(freeName('.hidden', new Set(['.hidden'])), '.hidden 2');
 });

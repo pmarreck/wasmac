@@ -9,14 +9,15 @@
 // 5. Offline, the page reloads from its service worker, shows nothing
 //    "On this server", and plays the stored disk again.
 // 6. A tap plays the tone disk (scripts/make-tone-app.mjs), imported as a
-//    DiskCopy 4.2 image with tag data through the page's file input: the
-//    page stores the raw volume, the application starts, and sound it
-//    writes to the old Sound Driver reaches Web Audio.
+//    DiskCopy 4.2 image with tag data inside a zip, through the page's file
+//    input: the page finds it, stores the raw volume, the application
+//    starts, and sound it writes to the old Sound Driver reaches Web Audio.
 //
 // usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK OUT_DIR
 
 import { copyFile, mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { basename, join, resolve } from 'node:path';
 import { launchChromium, until } from './chromium.mjs';
 import { serve } from '../../scripts/static-server.mjs';
@@ -42,6 +43,36 @@ function diskCopy(bytes) {
   image.writeUInt16BE(0x0100, 0x52);
   bytes.copy(image, 84);
   return image;
+}
+
+// A zip holding `data` as `name`, deflated.
+function zipOf(name, data) {
+  const fileName = Buffer.from(name, 'latin1');
+  const body = deflateRawSync(data);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(crc32(data), 14);
+  local.writeUInt32LE(body.length, 18);
+  local.writeUInt32LE(data.length, 22);
+  local.writeUInt16LE(fileName.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(crc32(data), 16);
+  central.writeUInt32LE(body.length, 20);
+  central.writeUInt32LE(data.length, 24);
+  central.writeUInt16LE(fileName.length, 28);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(46 + fileName.length, 12);
+  end.writeUInt32LE(30 + fileName.length + body.length, 16);
+  return Buffer.concat([local, fileName, body, central, fileName, end]);
 }
 
 // The folder of disks the server offers: both test disks.
@@ -150,14 +181,14 @@ try {
   await capture('offline.png');
   check(again, 'offline: the page reloads and plays the stored disk');
 
-  // 6. Sound: import the tone disk as a DiskCopy image and tap its button, a
-  // real gesture, as browsers require before audio may start.
+  // 6. Sound: import the tone disk as a DiskCopy image in a zip and tap its
+  // button, a real gesture, as browsers require before audio may start.
   await page.navigate(server.url);
   await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
   const tone = await readFile(toneDisk);
   const name = 'wasmac-tone.dc42';
-  await writeFile(join(out, name), diskCopy(tone));
-  await importDisk(join(out, name));
+  await writeFile(join(out, 'wasmac-tone.zip'), zipOf(name, diskCopy(tone)));
+  await importDisk(join(out, 'wasmac-tone.zip'));
   const button = await until(() => page.evaluate(`(() => {
     const b = [...document.querySelectorAll('#disks .play')].find((b) => b.textContent === 'Play ${name}');
     if (!b) return null;
