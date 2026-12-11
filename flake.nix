@@ -438,9 +438,10 @@
           # The page in headless Chromium, end to end: add the test disk the
           # server offers, and the tone disk it offers in a StuffIt archive,
           # play the test disk, click a menu, play it again offline (with
-          # nothing offered), then import the tone disk as a DiskCopy 4.2
-          # image inside a zip, play it and hear it.  The output keeps the
-          # screenshots.
+          # nothing offered), import the tone disk as a DiskCopy 4.2 image
+          # inside a zip, play it and hear it, then play the test disk on a
+          # 640 x 480 color screen chosen by the address.  The output keeps
+          # the screenshots.
           browser-page = pkgs.runCommand "wasmac-browser-page" {
             nativeBuildInputs = [ pkgs.nodejs ];
             CHROMIUM = pkgs.lib.getExe pkgs.chromium;
@@ -488,6 +489,27 @@
           } ''
             actionlint ${./.github/workflows/pages.yml}
             touch "$out"
+          '';
+
+          # executor-tool mkdisk copies host folders with everything in them,
+          # and executor-tool ls lists an image's folders: the same tree,
+          # names and fork sizes on the disk as on the host.
+          mkdisk-folders = pkgs.runCommand "wasmac-mkdisk-folders" { } ''
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME" game/Data/Levels
+            printf 'hello' > game/Readme
+            printf 'level one' > game/Data/Levels/One
+            tool=${self'.packages.headless}/bin/executor-tool
+            "$tool" volumes > /dev/null
+            "$tool" mkdisk disk.dsk Folders "$PWD/game" > made.txt
+            # Less the Desktop file Executor writes on any volume it mounts.
+            "$tool" ls disk.dsk | grep -v '^f .* Desktop$' > listed.txt
+            printf '%s\n' 'd            game' 'd            game:Data' \
+              'd            game:Data:Levels' 'f        9        0 game:Data:Levels:One' \
+              'f        5        0 game:Readme' > expected.txt
+            diff -u expected.txt listed.txt
+            mkdir -p "$out"
+            cp made.txt listed.txt "$out/"
           '';
 
           # StuffIt archives through the real unpack.wasm: method 13 and

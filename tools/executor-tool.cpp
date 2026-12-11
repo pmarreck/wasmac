@@ -246,7 +246,10 @@ static void cmdVolumes()
 /* sub-command: ls                                                     */
 /* ------------------------------------------------------------------ */
 
-static void listDir(INTEGER vref, LONGINT dirID)
+/* Lists folder `dirID`. With `recursive`, the contents of its folders
+ * follow each folder, named by their path from it ("Folder:File"). */
+static void listDir(INTEGER vref, LONGINT dirID, bool recursive = false,
+                    const std::string &prefix = "")
 {
     for(int idx = 1;; idx++)
     {
@@ -262,10 +265,14 @@ static void listDir(INTEGER vref, LONGINT dirID)
         if(err != noErr)
             break;
 
-        std::string nm = pstring(name);
+        std::string nm = prefix + pstring(name);
 
         if(pb.dirInfo.ioFlAttrib & ATTRIB_ISADIR)
+        {
             std::printf("d            %s\n", nm.c_str());
+            if(recursive)
+                listDir(vref, pb.dirInfo.ioDrDirID, true, nm + ":");
+        }
         else
             std::printf("f %8u %8u %s\n",
                         (unsigned)pb.hFileInfo.ioFlLgLen,
@@ -295,7 +302,7 @@ static void cmdLs(const std::vector<std::string> &args)
         auto vref = mountImage(path);
         if(!vref)
             die("'" + path + "' is neither a directory nor a mountable disk image");
-        listDir(*vref, 2);
+        listDir(*vref, 2, true);
         return;
     }
 

@@ -36,6 +36,12 @@ from that build.
 3. Tap "Play". The first application on the disk starts. Sound starts with
    that tap.
 
+The Mac starts with the classic 512 x 342 screen in black and white, as
+games for the Macintosh Plus expect. Color games of the Macintosh II era
+want more: add `?screen=640x480&depth=8` to the page's address for a
+640 x 480 screen with 256 colors (sizes from 512 x 342 to 1600 x 1200;
+depths 1, 2, 4 and 8 bits).
+
 "Touch" on the shelf chooses how a finger drives the Mac's pointer:
 Trackpad (drag to move the pointer from where it is, tap to click where you
 tap) or Direct (the pointer is under your finger, the button down while you
@@ -56,7 +62,8 @@ CHROMIUM=$(nix build nixpkgs#chromium --print-out-paths)/bin/chromium \
 ```
 
 plays the disk for 40 seconds with the mouse sweeping the screen and writes a
-frame every 5 seconds to `OUT_DIR`. Keep players' disks and such output under
+frame every 5 seconds to `OUT_DIR`; `WASMAC_QUERY=screen=640x480&depth=8`
+plays it on a color screen. Keep players' disks and such output under
 the ignored `.local/`.
 
 ## Making a disk
@@ -65,8 +72,9 @@ the ignored `.local/`.
 executor-tool mkdisk game.dsk "Volume Name" path/to/Application
 ```
 
-copies host files into a new HFS image with their resource forks and Finder
-information. Executor reads a host file's resource fork and Finder information
+copies host files and folders (with everything in them) into a new HFS
+image, with the files' resource forks and Finder information;
+`executor-tool ls IMAGE` lists what is on it, folders included. Executor reads a host file's resource fork and Finder information
 from an AppleDouble (`%Name` or `._Name`) or MacBinary form beside it.
 
 See `docs/subsystems/browser-host.md` for how the browser front end works.

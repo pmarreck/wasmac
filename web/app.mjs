@@ -130,6 +130,20 @@ async function addDisk(name, bytes) {
 }
 
 
+// The screen to start with: Executor's classic 512 x 342 in black and
+// white, unless the address asks for another, as ?screen=640x480&depth=8
+// does for color games of the Macintosh II era.
+function screenChoice() {
+  const query = new URLSearchParams(location.search);
+  const size = /^(\d{3,4})x(\d{3,4})$/.exec(query.get('screen') ?? '');
+  const width = Number(size?.[1]), height = Number(size?.[2]);
+  const depth = Number(query.get('depth'));
+  return {
+    screen: size && width >= 512 && height >= 342 && width <= 1600 && height <= 1200 ? { width, height } : undefined,
+    depth: [1, 2, 4, 8].includes(depth) ? depth : undefined,
+  };
+}
+
 async function play_(name) {
   audio.unlock();  // inside the tap, as iPhone Safari requires
   const bytes = await loadDisk(name);
@@ -138,7 +152,7 @@ async function play_(name) {
   state.phase = 'playing';
   state.disk = name;
   state.mac = await startMac({
-    canvas, audio, disk: { name, bytes }, pointerMode: touchMode(),
+    canvas, audio, disk: { name, bytes }, pointerMode: touchMode(), ...screenChoice(),
     onLog: (line) => { state.log.push(line); if (state.log.length > 200) state.log.shift(); },
     onExit: () => { state.phase = 'exited'; keep().finally(() => location.reload()); },
   });

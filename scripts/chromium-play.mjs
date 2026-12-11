@@ -4,6 +4,7 @@
 // committed test.
 //
 // usage: CHROMIUM=path node scripts/chromium-play.mjs SITE_DIR DISK OUT_DIR [SECONDS]
+//        (WASMAC_QUERY, such as screen=640x480&depth=8, goes on the page's address)
 
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -21,7 +22,8 @@ const server = await serve(resolve(site));
 const browser = await launchChromium({ flags: ['--autoplay-policy=no-user-gesture-required'] });
 try {
   const page = await browser.page('', { width: 1100, height: 760, mobile: false });
-  await page.navigate(server.url);
+  const address = server.url + (process.env.WASMAC_QUERY ? `?${process.env.WASMAC_QUERY}` : '');
+  await page.navigate(address);
   await page.wait(`document.readyState === 'complete' && !!globalThis.wasmac`, 'page', 30000);
 
   // Import the disk through the page's own file input.
@@ -33,8 +35,8 @@ try {
 
   await page.evaluate(`document.querySelector('#disks .play').click()`);
   await page.wait(`wasmac.state.mac && wasmac.state.mac.yields > 5`, 'start', 60000);
-  const box = await page.evaluate(`(() => { const r = document.getElementById('screen').getBoundingClientRect();
-    return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const box = await page.evaluate(`(() => { const c = document.getElementById('screen'), r = c.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height, width: c.width, height: c.height }; })()`);
 
   const capture = async (name) => {
     const url = await page.evaluate(`document.getElementById('screen').toDataURL('image/png')`);
@@ -42,7 +44,7 @@ try {
   };
   const mouse = (type, h, v) => page.cdp('Input.dispatchMouseEvent', {
     type, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1,
-    x: box.x + (h + 0.5) * box.w / 512, y: box.y + (v + 0.5) * box.h / 342,
+    x: box.x + (h + 0.5) * box.w / box.width, y: box.y + (v + 0.5) * box.h / box.height,
   });
 
   const started = Date.now();

@@ -14,6 +14,8 @@
 //    DiskCopy 4.2 image with tag data inside a zip, through the page's file
 //    input: the page finds it, stores the raw volume, the application
 //    starts, and sound it writes to the old Sound Driver reaches Web Audio.
+// 7. ?screen=640x480&depth=8 on the address starts the Mac with that
+//    screen, as color games need.
 //
 // usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK TONE_SIT OUT_DIR
 
@@ -122,14 +124,14 @@ try {
   };
   // Plays the disk named `name`, by name: the shelf lists the newest disk
   // first, so a button's position says nothing about its disk.
-  const play = async (name) => {
+  const play = async (name, width = 512) => {
     await until(() => page.evaluate(`(() => {
       const b = [...document.querySelectorAll('#disks .play')].find((b) => b.textContent === ${JSON.stringify(`Play ${name}`)});
       if (b) b.click();
       return !!b;
     })()`), Boolean, `${name} is on the shelf`, 30000);
     await page.wait(`wasmac.state.mac && wasmac.state.mac.yields > 20`, 'the Mac starts', 60000);
-    return until(screen, (s) => s.width === 512 && menuInk(s) >= 20, 'menu titles', 60000).catch(() => {
+    return until(screen, (s) => s.width === width && menuInk(s) >= 20, 'menu titles', 60000).catch(() => {
       throw new Error(`${name}: its application did not draw its menu titles`);  // not the whole screen
     });
   };
@@ -219,6 +221,12 @@ try {
   const stored = await page.evaluate(`import(new URL('library.mjs', location.href).href).then(async ({ loadDisk }) =>
     (await loadDisk('${name}')).byteLength)`);
   check(stored === tone.length, `the DiskCopy image is stored as its ${tone.length}-byte volume: ${stored}`);
+
+  // 7. A larger color screen, from the address.
+  await page.navigate(`${server.url}?screen=640x480&depth=8`);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
+  const color = await play(basename(disk), 640).then((s) => `${s.width} x ${s.height}`, (e) => e.message);
+  check(color === '640 x 480', `?screen=640x480&depth=8 starts a 640 x 480 screen: ${color}`);
 
   check(browser.errors.length === 0, `no page errors${browser.errors.length ? ': ' + browser.errors.join('; ') : ''}`);
 } catch (error) {

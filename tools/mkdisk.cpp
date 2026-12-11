@@ -1,5 +1,6 @@
-/* executor-tool mkdisk: makes an HFS disk image holding host files, with
- * their resource forks and Finder information.
+/* executor-tool mkdisk: makes an HFS disk image holding host files and
+ * folders (copied with everything in them), with the files' resource forks
+ * and Finder information.
  *
  * The files are read through Executor's own File Manager, so a file whose
  * resource fork and Finder information live in an AppleDouble or MacBinary
@@ -18,6 +19,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -62,15 +64,15 @@ LONGINT forkSize(const FSSpec &f, bool resource)
     return eof;
 }
 
-void copyFork(const FSSpec &from, INTEGER vRefNum, ConstStringPtr name, bool resource)
+void copyFork(const FSSpec &from, INTEGER vRefNum, LONGINT dirID, ConstStringPtr name, bool resource)
 {
     GUEST<INTEGER> in, out;
     OSErr err = resource ? HOpenRF(from.vRefNum, from.parID, from.name, fsRdPerm, &in)
                          : HOpenDF(from.vRefNum, from.parID, from.name, fsRdPerm, &in);
     if(err != noErr)
         return;  // no such fork
-    err = resource ? HOpenRF(vRefNum, rootDirID, name, fsRdWrPerm, &out)
-                   : HOpenDF(vRefNum, rootDirID, name, fsRdWrPerm, &out);
+    err = resource ? HOpenRF(vRefNum, dirID, name, fsRdWrPerm, &out)
+                   : HOpenDF(vRefNum, dirID, name, fsRdWrPerm, &out);
     if(err != noErr)
         die("mkdisk: cannot open the copy of '" + pstring(name) + "' (" + std::to_string(err) + ")");
 
@@ -94,6 +96,102 @@ void copyFork(const FSSpec &from, INTEGER vRefNum, ConstStringPtr name, bool res
     DisposePtr(buffer);
     FSClose(in);
     FSClose(out);
+}
+
+/* The directory ID of `f` if it is a folder. */
+std::optional<LONGINT> folderID(const FSSpec &f)
+{
+    Str255 name;
+    std::memcpy(name, f.name, f.name[0] + 1);
+    CInfoPBRec pb = {};
+    pb.hFileInfo.ioNamePtr = name;
+    pb.hFileInfo.ioVRefNum = f.vRefNum;
+    pb.hFileInfo.ioDirID = f.parID;
+    if(PBGetCatInfo(&pb, false) != noErr || !(pb.hFileInfo.ioFlAttrib & ATTRIB_ISADIR))
+        return std::nullopt;
+    return LONGINT(pb.dirInfo.ioDrDirID);
+}
+
+/* Everything directly in folder `dirID` of volume `vRefNum`. */
+std::vector<FSSpec> contents(INTEGER vRefNum, LONGINT dirID)
+{
+    std::vector<FSSpec> found;
+    for(INTEGER index = 1;; index++)
+    {
+        Str255 name = { 0 };
+        CInfoPBRec pb = {};
+        pb.hFileInfo.ioNamePtr = name;
+        pb.hFileInfo.ioVRefNum = vRefNum;
+        pb.hFileInfo.ioDirID = dirID;
+        pb.hFileInfo.ioFDirIndex = index;
+        if(PBGetCatInfo(&pb, false) != noErr)
+            break;
+        FSSpec child = {};
+        child.vRefNum = vRefNum;
+        child.parID = dirID;
+        std::memcpy(child.name, name, name[0] + 1);
+        found.push_back(child);
+    }
+    return found;
+}
+
+/* The bytes in `f`'s forks, or in everything inside it if it is a folder. */
+uint64_t treeBytes(const FSSpec &listed)
+{
+    FSSpec f = listed;
+    if(auto id = folderID(f))
+    {
+        uint64_t bytes = 0;
+        for(const FSSpec &child : contents(f.vRefNum, *id))
+            bytes += treeBytes(child);
+        return bytes;
+    }
+    return forkSize(f, false) + forkSize(f, true);
+}
+
+/* Copies `listed` into folder `dirID` of volume `vRefNum`: a file with its
+ * forks and Finder information, or a folder with everything in it. `path`
+ * names it for the listing. */
+void copyTree(const FSSpec &listed, INTEGER vRefNum, LONGINT dirID, const std::string &path)
+{
+    /* Traps take guest-addressable pointers: the stack is, a vector's heap
+     * storage is not. */
+    FSSpec f = listed;
+    if(auto id = folderID(f))
+    {
+        HParamBlockRec pb = {};
+        pb.fileParam.ioNamePtr = (StringPtr)f.name;
+        pb.fileParam.ioVRefNum = vRefNum;
+        pb.fileParam.ioDirID = dirID;
+        OSErr err = PBDirCreate(&pb, false);
+        if(err != noErr)
+            die("mkdisk: cannot create the folder '" + path + "' (" + std::to_string(err) + ")");
+        LONGINT created = pb.fileParam.ioDirID;  // the new folder's ID comes back here
+        std::cout << path << ":\n";
+        for(const FSSpec &child : contents(f.vRefNum, *id))
+            copyTree(child, vRefNum, created, path + ":" + pstring(child.name));
+        return;
+    }
+    FInfo info;
+    if(HGetFInfo(f.vRefNum, f.parID, f.name, &info) != noErr)
+        die("mkdisk: cannot read the Finder information of '" + path + "'");
+    OSErr err = HCreate(vRefNum, dirID, f.name, info.fdCreator, info.fdType);
+    if(err != noErr)
+        die("mkdisk: cannot create '" + path + "' (" + std::to_string(err) + ")");
+    copyFork(f, vRefNum, dirID, f.name, false);
+    copyFork(f, vRefNum, dirID, f.name, true);
+
+    HParamBlockRec pb = {};
+    pb.fileParam.ioNamePtr = (StringPtr)f.name;
+    pb.fileParam.ioVRefNum = vRefNum;
+    pb.fileParam.ioDirID = dirID;
+    if(PBHGetFInfo(&pb, false) == noErr)
+    {
+        pb.fileParam.ioFlFndrInfo.fdFlags = info.fdFlags;
+        pb.fileParam.ioDirID = dirID;
+        PBHSetFInfo(&pb, false);
+    }
+    std::cout << path << "\n";
 }
 
 std::optional<INTEGER> mount(const std::string &image)
@@ -127,7 +225,7 @@ void cmdMkdisk(const std::vector<std::string> &args)
         if(!spec)
             die("mkdisk: cannot find '" + args[i] + "'");
         files.push_back(*spec);
-        bytes += forkSize(*spec, false) + forkSize(*spec, true);
+        bytes += treeBytes(*spec);
     }
 
     /* Room for the files plus the volume's own structures, generously. */
@@ -145,31 +243,7 @@ void cmdMkdisk(const std::vector<std::string> &args)
         die("mkdisk: the new image did not mount");
 
     for(const FSSpec &listed : files)
-    {
-        /* Traps take guest-addressable pointers: the stack is, the
-         * vector's heap storage is not. */
-        FSSpec f = listed;
-        FInfo info;
-        if(HGetFInfo(f.vRefNum, f.parID, f.name, &info) != noErr)
-            die("mkdisk: cannot read the Finder information of '" + pstring(f.name) + "'");
-        OSErr err = HCreate(*vRefNum, rootDirID, f.name, info.fdCreator, info.fdType);
-        if(err != noErr)
-            die("mkdisk: cannot create '" + pstring(f.name) + "' (" + std::to_string(err) + ")");
-        copyFork(f, *vRefNum, f.name, false);
-        copyFork(f, *vRefNum, f.name, true);
-
-        HParamBlockRec pb = {};
-        pb.fileParam.ioNamePtr = (StringPtr)f.name;
-        pb.fileParam.ioVRefNum = *vRefNum;
-        pb.fileParam.ioDirID = rootDirID;
-        if(PBHGetFInfo(&pb, false) == noErr)
-        {
-            pb.fileParam.ioFlFndrInfo.fdFlags = info.fdFlags;
-            pb.fileParam.ioDirID = rootDirID;
-            PBHSetFInfo(&pb, false);
-        }
-        std::cout << pstring(f.name) << "\n";
-    }
+        copyTree(listed, *vRefNum, rootDirID, pstring(listed.name));
 
     if(UnmountVol(nullptr, *vRefNum) != noErr)
         die("mkdisk: could not write the volume back");
