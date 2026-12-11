@@ -32,7 +32,11 @@
           root = ./.;
           fileset = pkgs.lib.fileset.unions [
             emulatorFiles ./tools
-            (pkgs.lib.fileset.difference ./tests ./tests/browser)
+            # The native tests, without the page's Node tests.
+            (pkgs.lib.fileset.difference ./tests (pkgs.lib.fileset.unions [
+              ./tests/browser
+              (pkgs.lib.fileset.fileFilter (file: pkgs.lib.hasSuffix ".check.mjs" file.name) ./tests)
+            ]))
           ];
         };
         # The browser build adds neither tools nor the native tests, so
