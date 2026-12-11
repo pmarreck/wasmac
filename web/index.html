@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#18202b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Wasmac">
-<meta name="description" content="Play your own classic Macintosh applications, offline, in the browser.">
+<meta name="description" content="Play the classic Macintosh games you own, offline, in the browser.">
 <link rel="manifest" href="app.webmanifest">
 <link rel="icon" href="icons/192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
@@ -17,26 +17,76 @@
 </head>
 <body>
 <main>
-  <canvas id="screen" width="512" height="342" aria-label="Macintosh screen"></canvas>
-  <section id="shelf" aria-label="Your disks">
-    <h1>Wasmac</h1>
-    <p class="lede">Play your own classic Macintosh disks. They stay on this device.</p>
-    <ul id="disks"></ul>
-    <section id="offered" hidden aria-label="Disks on this server">
-      <h2>On this server</h2>
-      <ul id="offered-disks"></ul>
+  <section id="library" aria-labelledby="title">
+    <header class="masthead">
+      <div>
+        <h1 id="title">Wasmac</h1>
+        <p class="lede">Play the classic Macintosh games you own. Your disks stay on this device.</p>
+      </div>
+      <button id="open-settings" class="round" type="button" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
+    </header>
+    <ul id="disks" class="shelf" aria-label="Your disks">
+      <li class="tile import">
+        <label class="add-disk" id="import">
+          <input id="file" type="file" accept=".dsk,.image,.img,.hfv,.dc42,.diskcopy,.zip,.sit,.bin,application/zip,application/x-stuffit,application/octet-stream">
+        </label>
+      </li>
+    </ul>
+    <p id="empty" class="hint" hidden>Add a disk image of a game you own, or a .zip or .sit archive with one inside.</p>
+    <section id="offered" hidden aria-labelledby="offered-title">
+      <h2 id="offered-title">On this server</h2>
+      <ul id="offered-disks" class="shelf"></ul>
     </section>
-    <fieldset id="touch">
-      <legend>Touch</legend>
-      <label><input type="radio" name="touch" value="trackpad"> Trackpad <small>drag to move, tap to click</small></label>
-      <label><input type="radio" name="touch" value="direct"> Direct <small>the pointer under your finger</small></label>
-    </fieldset>
-    <label class="switch"><input type="checkbox" id="keypad"> Key pad <small>Q W E / A S D / Z X C on screen</small></label>
-    <label class="button" id="import">Add a disk image…
-      <input id="file" type="file" accept=".dsk,.image,.img,.hfv,.dc42,.diskcopy,.zip,.sit,.bin,application/zip,application/x-stuffit,application/octet-stream">
-    </label>
     <p id="status" role="status"></p>
   </section>
+
+  <section id="stage" hidden aria-label="Macintosh">
+    <div id="card" class="card">
+      <div class="face front">
+        <canvas id="screen" width="512" height="342" aria-label="Macintosh screen"></canvas>
+      </div>
+      <div id="back" class="face back" inert>
+        <div class="back-inner">
+          <div class="back-side">
+            <header class="back-head">
+              <h2>Paused</h2>
+              <p id="back-disk"></p>
+            </header>
+            <button id="resume" class="primary" type="button">Resume</button>
+            <button id="quit" class="quiet" type="button">Back to your disks</button>
+          </div>
+          <div class="back-settings">
+            <div id="back-device" class="settings"></div>
+            <div id="back-screen" class="settings"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button id="flip" class="round flip" type="button" aria-label="Pause and show settings">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 9a7 7 0 0 1 12.5-3.5L19 7M19 3v4h-4M19 15a7 7 0 0 1-12.5 3.5L5 17M5 21v-4h4"/></svg>
+    </button>
+  </section>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form method="dialog">
+      <h2 id="settings-title">Settings</h2>
+      <div id="dialog-device" class="settings"></div>
+      <div class="actions"><button class="primary" value="done">Done</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="disk-dialog" aria-labelledby="disk-title">
+    <form method="dialog">
+      <h2 id="disk-title"></h2>
+      <div id="disk-screen" class="settings"></div>
+      <div class="actions">
+        <button id="remove-disk" class="danger" type="button">Remove from this device</button>
+        <button class="primary" value="done">Done</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 <script type="module" src="app.mjs"></script>
 </body>

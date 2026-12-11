@@ -129,7 +129,7 @@ try {
   // first, so a button's position says nothing about its disk.
   const play = async (name, width = 512) => {
     await until(() => page.evaluate(`(() => {
-      const b = [...document.querySelectorAll('#disks .play')].find((b) => b.textContent === ${JSON.stringify(`Play ${name}`)});
+      const b = [...document.querySelectorAll('#disks .play')].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(`Play ${name}`)});
       if (b) b.click();
       return !!b;
     })()`), Boolean, `${name} is on the shelf`, 30000);
@@ -151,12 +151,12 @@ try {
 
   // 2. Add the disk the server offers.
   const offeredNames = () => page.evaluate(`[...document.querySelectorAll('#offered-disks .add')]
-    .map((b) => b.textContent)`);
+    .map((b) => b.getAttribute('aria-label'))`);
   const listed = await until(offeredNames, (names) => names.length === 2, 'the server offers two disks', 30000);
   check(!(await page.evaluate(`document.getElementById('offered').hidden`)) &&
         listed.includes(`Add ${basename(disk)}`), `offered: ${listed.join(', ')}`);
   await page.evaluate(`[...document.querySelectorAll('#offered-disks .add')]
-    .find((b) => b.textContent === 'Add ${basename(disk)}').click()`);
+    .find((b) => b.getAttribute('aria-label') === 'Add ${basename(disk)}').click()`);
   await page.wait(`document.querySelector('#disks .play') !== null`, 'the disk is listed');
   const status = await page.evaluate(`document.getElementById('status').textContent`);
   check(/HFS volume “Wasmac Test”/.test(status), `added from the server: ${status}`);
@@ -226,6 +226,21 @@ try {
   check(!!q && tapped === JSON.stringify(['+12', '-12']) && both === '[2,12]' && after === '[]',
         `the key pad: a tap ${tapped}, two fingers hold ${both}, lifted ${after}`);
 
+  // 4d. Turning the screen over pauses the Mac; Resume starts it again.
+  const yields = () => page.evaluate(`wasmac.state.mac.yields`);
+  await page.evaluate(`document.getElementById('flip').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const pausedAt = await yields();
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const stillAt = await yields();
+  const backShown = await page.evaluate(`wasmac.state.phase === 'paused'
+    && document.getElementById('card').classList.contains('flipped') && !document.getElementById('back').inert`);
+  await capture('paused.png');
+  await page.evaluate(`document.getElementById('resume').click()`);
+  const going = await until(yields, (n) => n > stillAt + 10, 'the Mac runs again', 10000).then(() => true, () => false);
+  check(backShown && stillAt === pausedAt && going && await page.evaluate(`wasmac.state.phase`) === 'playing',
+        `the flip pauses the Mac (${pausedAt} then ${stillAt} yields) and Resume restarts it`);
+
   // 5. Offline: reload from the service worker and play the stored disk.
   await page.cdp('Network.emulateNetworkConditions',
                  { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
@@ -245,7 +260,7 @@ try {
   await writeFile(join(out, 'wasmac-tone.zip'), zipOf(name, diskCopy(tone)));
   await importDisk(join(out, 'wasmac-tone.zip'));
   const button = await until(() => page.evaluate(`(() => {
-    const b = [...document.querySelectorAll('#disks .play')].find((b) => b.textContent === 'Play ${name}');
+    const b = [...document.querySelectorAll('#disks .play')].find((b) => b.getAttribute('aria-label') === 'Play ${name}');
     if (!b) return null;
     const r = b.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };

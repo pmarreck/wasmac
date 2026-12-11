@@ -438,7 +438,8 @@
           # The page in headless Chromium, end to end: add the test disk the
           # server offers, and the tone disk it offers in a StuffIt archive,
           # play the test disk, click a menu, press Command-N and the key
-          # pad's keys, play it again offline (with
+          # pad's keys, turn the screen over and back (paused, then
+          # running), play it again offline (with
           # nothing offered), import the tone disk as a DiskCopy 4.2 image
           # inside a zip, play it and hear it, then play the test disk on a
           # 640 x 480 color screen chosen by the address.  The output keeps
@@ -473,6 +474,7 @@
                 ./tests/check-public-site.check.mjs ./scripts/check-public-site.mjs
                 ./tests/archive.check.mjs ./web/archive.mjs
                 ./tests/keyboard.check.mjs ./web/keyboard.mjs
+                ./tests/prefs.check.mjs ./web/prefs.mjs
               ];
             };
           in pkgs.runCommand "wasmac-page-units" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
@@ -480,7 +482,8 @@
             mkdir -p "$HOME"
             node --test ${src}/tests/static-server.check.mjs ${src}/tests/pointer.check.mjs \
               ${src}/tests/library.check.mjs ${src}/tests/check-public-site.check.mjs \
-              ${src}/tests/archive.check.mjs ${src}/tests/keyboard.check.mjs
+              ${src}/tests/archive.check.mjs ${src}/tests/keyboard.check.mjs \
+              ${src}/tests/prefs.check.mjs
             touch "$out"
           '';
 

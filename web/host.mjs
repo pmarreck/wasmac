@@ -23,6 +23,7 @@ export async function startMac({ canvas, audio, disk, screen = SCREEN, depth = 1
   let image = null;      // ImageData over the frame in Wasm memory
   let imageKey = '';     // what `image` was made for
   let wake = null;       // resolves the current wait early
+  let held = null;       // while paused: {promise, release}
   let yields = 0;
   let exited = false;
   // Button changes waiting to reach the emulator, in order; yields since the
@@ -37,13 +38,14 @@ export async function startMac({ canvas, audio, disk, screen = SCREEN, depth = 1
     wasmacSetMode(width, height) {
       canvas.width = width;
       canvas.height = height;
+      canvas.style.setProperty('--aspect', String(width / height));  // the page keeps its shape
       image = null;
       pointer?.resize(width, height);
     },
     wasmacYield(ms) {
       yields++;
       changeYields++;
-      return new Promise((resolve) => {
+      const waited = new Promise((resolve) => {
         const done = () => { wake = null; resolve(); };
         if (ms <= 0) {
           // Resume as soon as the browser has had its turn.
@@ -55,6 +57,8 @@ export async function startMac({ canvas, audio, disk, screen = SCREEN, depth = 1
           wake = () => { clearTimeout(timer); done(); };
         }
       });
+      // While paused, the emulator stays at this yield until it resumes.
+      return waited.then(() => held?.promise);
     },
     wasmacAudio: (samples, rate) => audio?.play(samples, rate),
     wasmacExited() { exited = true; onExit(); },
@@ -185,5 +189,21 @@ export async function startMac({ canvas, audio, disk, screen = SCREEN, depth = 1
     readDisk: () => (disk ? FS.readFile(`/disks/${disk.name}`) : null),
     suspend: () => Module._wasmac_suspend(),
     resume: () => Module._wasmac_resume(),
+    // Stops the Mac where it is (at its next yield) and silences it, until
+    // play() lets it go on. suspend() only tells the program it is in the
+    // background, and the program keeps running.
+    pause() {
+      if (held) return;
+      let release;
+      held = { promise: new Promise((resolve) => { release = resolve; }), release: () => release() };
+      audio?.pause();
+    },
+    play() {
+      const was = held;
+      held = null;
+      was?.release();
+      audio?.resume();
+    },
+    get paused() { return held !== null; },
   };
 }

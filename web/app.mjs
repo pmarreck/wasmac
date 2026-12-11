@@ -1,39 +1,38 @@
-// The Wasmac page: the player's disk shelf, and the Mac that plays them.
+// The Wasmac page: the library of the player's disks, and the Mac that
+// plays them, with its settings on the back of the screen.
 
 import { startMac } from './host.mjs';
 import { MacAudio } from './audio.mjs';
 import { deleteDisk, freeName, listDisks, loadDisk, saveDisk } from './library.mjs';
 import { findDisks } from './archive.mjs';
 import { createKeypad } from './keypad.mjs';
+import { createPrefs, screenFor } from './prefs.mjs';
+import { diskTile, floppy, labelName, offeredTile } from './shelf.mjs';
+import { renderDeviceSettings, renderScreenChoice } from './settings-ui.mjs';
 
-const canvas = document.getElementById('screen');
-const shelf = document.getElementById('shelf');
-const list = document.getElementById('disks');
-const offeredSection = document.getElementById('offered');
-const offeredList = document.getElementById('offered-disks');
-const file = document.getElementById('file');
-const status = document.getElementById('status');
+const $ = (id) => document.getElementById(id);
+const library = $('library'), list = $('disks'), empty = $('empty');
+const offeredSection = $('offered'), offeredList = $('offered-disks');
+const file = $('file'), status = $('status');
+const stage = $('stage'), card = $('card'), back = $('back'), flip = $('flip');
+const canvas = $('screen');
 
-// How touches drive the Mac's pointer (web/pointer.mjs), kept per device.
-const TOUCH_KEY = 'wasmac.touch';
-const touchMode = () => document.querySelector('#touch input:checked')?.value ?? 'trackpad';
-for (const input of document.querySelectorAll('#touch input')) {
-  input.checked = input.value === (localStorage.getItem(TOUCH_KEY) ?? 'trackpad');
-  input.addEventListener('change', () => localStorage.setItem(TOUCH_KEY, touchMode()));
+const prefs = createPrefs(localStorage);
+const audio = new MacAudio();
+const state = { phase: 'library', disk: null, mac: null, keypad: null, log: [] };
+// For tests and debugging.
+globalThis.wasmac = { state, audio, prefs };
+
+let statusTimer = 0;
+function say(text) {
+  status.textContent = text;
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => { status.textContent = ''; }, 8000);
 }
 
-// The on-screen key pad (web/keypad.mjs), on or off, kept per device.
-const KEYPAD_KEY = 'wasmac.keypad';
-const keypadSwitch = document.getElementById('keypad');
-keypadSwitch.checked = localStorage.getItem(KEYPAD_KEY) === 'on';
-keypadSwitch.addEventListener('change', () => localStorage.setItem(KEYPAD_KEY, keypadSwitch.checked ? 'on' : 'off'));
+// ---- The library ---------------------------------------------------------
 
-const audio = new MacAudio();
-const state = { phase: 'shelf', disk: null, mac: null, log: [] };
-// For tests and debugging.
-globalThis.wasmac = { state, audio };
-
-function say(text) { status.textContent = text; }
+$('import').prepend(floppy({ title: 'Add a disk', detail: 'Disk image, .zip or .sit', kind: 'blank' }));
 
 // Disk images the server offers (scripts/static-server.mjs, WASMAC_DISKS):
 // the owner's own copies, served to their own devices. None offline.
@@ -70,35 +69,19 @@ async function showShelf() {
   const offered = await fetchOffered();
   if (mine !== shelfDrawing) return;
   const onDevice = new Set(disks.map((disk) => disk.name));
-  offeredList.replaceChildren(...offered.filter(({ name }) => !onDevice.has(name)).map(({ name }) => {
-    const item = document.createElement('li');
-    const add = document.createElement('button');
-    add.className = 'add';
-    add.textContent = `Add ${name}`;
-    add.addEventListener('click', () => copyOffered(name, add));
-    item.append(add);
-    return item;
-  }));
+  offeredList.replaceChildren(...offered.filter(({ name }) => !onDevice.has(name))
+    .map(({ name }) => offeredTile({ name, onAdd: (button) => copyOffered(name, button) })));
   offeredSection.hidden = offeredList.children.length === 0;
-  list.replaceChildren();
-  for (const disk of disks) {
-    const item = document.createElement('li');
-    const play = document.createElement('button');
-    play.className = 'play';
-    play.textContent = `Play ${disk.name}`;
-    play.addEventListener('click', () => play_(disk.name));
-    const remove = document.createElement('button');
-    remove.className = 'remove';
-    remove.textContent = 'Remove';
-    remove.setAttribute('aria-label', `Remove ${disk.name}`);
-    remove.addEventListener('click', async () => {
-      if (!confirm(`Remove ${disk.name} from this device?`)) return;
-      await deleteDisk(disk.name);
-      showShelf();
-    });
-    item.append(play, remove);
-    list.append(item);
-  }
+  for (const tile of list.querySelectorAll('.tile:not(.import)')) tile.remove();
+  const importTile = list.querySelector('.import');
+  for (const disk of disks)
+    importTile.before(diskTile({
+      name: disk.name,
+      detail: `${Math.round(disk.size / 1024).toLocaleString()} KB`,
+      onPlay: () => play(disk.name),
+      onOptions: () => showDiskOptions(disk.name),
+    }));
+  empty.hidden = disks.length > 0;
 }
 
 file.addEventListener('change', async () => {
@@ -136,35 +119,98 @@ async function addDisk(name, bytes) {
   showShelf();
 }
 
+// The library's Settings dialog: how this device plays.
+$('open-settings').addEventListener('click', () => {
+  renderDeviceSettings($('dialog-device'), prefs);
+  $('settings-dialog').showModal();
+});
 
-// The screen to start with: Executor's classic 512 x 342 in black and
-// white, unless the address asks for another, as ?screen=640x480&depth=8
-// does for color games of the Macintosh II era.
-function screenChoice() {
-  const query = new URLSearchParams(location.search);
-  const size = /^(\d{3,4})x(\d{3,4})$/.exec(query.get('screen') ?? '');
-  const width = Number(size?.[1]), height = Number(size?.[2]);
-  const depth = Number(query.get('depth'));
-  return {
-    screen: size && width >= 512 && height >= 342 && width <= 1600 && height <= 1200 ? { width, height } : undefined,
-    depth: [1, 2, 4, 8].includes(depth) ? depth : undefined,
-  };
+// A disk's options: its screen, and removing it.
+let optionsFor = null;
+function showDiskOptions(name) {
+  optionsFor = name;
+  $('disk-title').textContent = labelName(name);
+  renderScreenChoice($('disk-screen'), prefs, name, {
+    note: 'Classic suits games for the first Macintoshes; Color suits games made for the Macintosh II.',
+  });
+  $('disk-dialog').showModal();
+}
+$('remove-disk').addEventListener('click', async () => {
+  const name = optionsFor;
+  if (!name || !confirm(`Remove ${name} from this device? Games saved on it go too.`)) return;
+  $('disk-dialog').close();
+  await deleteDisk(name);
+  prefs.forget(name);
+  say(`Removed ${name}.`);
+  showShelf();
+});
+
+// ---- Playing -------------------------------------------------------------
+
+// The key pad gets a column of its own at the left; the screen centers in
+// the rest, so no key covers the game.
+function showKeypad(shown) {
+  state.keypad?.remove();
+  state.keypad = shown && state.mac ? createKeypad({ parent: stage, keyboard: state.mac.keyboard }) : null;
+  stage.classList.toggle('with-keypad', !!state.keypad);
 }
 
-async function play_(name) {
+async function play(name) {
   audio.unlock();  // inside the tap, as iPhone Safari requires
   const bytes = await loadDisk(name);
   if (!bytes) { say(`${name} is gone.`); return; }
-  shelf.hidden = true;
+  library.hidden = true;
+  stage.hidden = false;
   state.phase = 'playing';
   state.disk = name;
   state.mac = await startMac({
-    canvas, audio, disk: { name, bytes }, pointerMode: touchMode(), ...screenChoice(),
+    canvas, audio, disk: { name, bytes }, pointerMode: prefs.touch,
+    ...screenFor(prefs, name, location.search),
     onLog: (line) => { state.log.push(line); if (state.log.length > 200) state.log.shift(); },
     onExit: () => { state.phase = 'exited'; keep().finally(() => location.reload()); },
   });
-  if (keypadSwitch.checked) createKeypad({ parent: canvas.parentElement, keyboard: state.mac.keyboard });
+  showKeypad(prefs.keypad);
 }
+
+// Turning the screen over pauses the Mac and shows the settings on its back.
+function pause() {
+  if (state.phase !== 'playing') return;
+  state.phase = 'paused';
+  state.mac.pause();
+  state.mac.keyboard.releaseAll();
+  keep();
+  $('back-disk').textContent = labelName(state.disk);
+  renderDeviceSettings($('back-device'), prefs, (setting, value) => {
+    if (setting === 'touch') state.mac.pointer.mode = value;
+    if (setting === 'keypad') showKeypad(value);
+  });
+  renderScreenChoice($('back-screen'), prefs, state.disk, { note: 'A new screen applies the next time this disk plays.' });
+  stage.classList.add('paused');
+  card.classList.add('flipped');
+  card.querySelector('.front').inert = true;
+  back.inert = false;
+  flip.hidden = true;
+  $('resume').focus({ preventScroll: true });
+}
+
+function resume() {
+  if (state.phase !== 'paused') return;
+  state.phase = 'playing';
+  card.classList.remove('flipped');
+  stage.classList.remove('paused');
+  back.inert = true;
+  card.querySelector('.front').inert = false;
+  flip.hidden = false;
+  audio.unlock();
+  state.mac.play();
+}
+
+flip.addEventListener('click', pause);
+$('resume').addEventListener('click', resume);
+$('quit').addEventListener('click', () => keep().finally(() => location.reload()));
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.phase === 'paused') resume();
+});
 
 // Keep what the game wrote to its disk (saved games, high scores).
 async function keep() {
@@ -172,11 +218,13 @@ async function keep() {
   if (bytes && state.disk) await saveDisk(state.disk, bytes.slice().buffer);
 }
 document.addEventListener('visibilitychange', () => {
-  if (state.phase !== 'playing') return;
-  if (document.visibilityState === 'hidden') { keep(); state.mac?.suspend(); }
-  else state.mac?.resume();
+  if (state.phase !== 'playing' && state.phase !== 'paused') return;
+  // In the background the Mac stops, as on the back of the screen; it goes
+  // on when the page shows again, unless it was turned over.
+  if (document.visibilityState === 'hidden') { keep(); state.mac?.pause(); }
+  else if (state.phase === 'playing') state.mac?.play();
 });
-window.addEventListener('pagehide', () => { if (state.phase === 'playing') keep(); });
+window.addEventListener('pagehide', () => { if (state.mac) keep(); });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:')
   navigator.serviceWorker.register('service-worker.js').catch(() => {});

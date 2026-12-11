@@ -33,27 +33,38 @@ from that build.
    [stuffit](https://github.com/benletchford/stuffit-rs) crate (MIT or
    Apache-2.0); the site ships the licenses of the crates it is built from
    as `unpack-licenses.txt`.
-3. Tap "Play". The first application on the disk starts. Sound starts with
-   that tap.
+3. Tap the disk's floppy. The first application on the disk starts. Sound
+   starts with that tap.
 
-The Mac starts with the classic 512 x 342 screen in black and white, as
-games for the Macintosh Plus expect. Color games of the Macintosh II era
-want more: add `?screen=640x480&depth=8` to the page's address for a
-640 x 480 screen with 256 colors (sizes from 512 x 342 to 1600 x 1200;
-depths 1, 2, 4 and 8 bits).
+Each disk on the shelf is drawn as a floppy with a typed label; "Add a disk"
+is the blank one, and disks a server offers wait in their sleeves under "On
+this server". A floppy's options button chooses its screen: Classic (512 x
+342, black and white, as games for the first Macintoshes expect) or Color
+(640 x 480 with 256 colors, for games made for the Macintosh II), and
+removes it from the device. The address can still ask for any screen, as
+`?screen=800x600&depth=8` does (sizes from 512 x 342 to 1600 x 1200; depths
+1, 2, 4 and 8 bits).
 
-"Touch" on the shelf chooses how a finger drives the Mac's pointer:
-Trackpad (drag to move the pointer from where it is, tap to click where you
-tap) or Direct (the pointer is under your finger, the button down while you
-touch). Trackpad suits games like Shufflepuck, whose paddle follows the
-pointer across the whole screen; Direct suits menus and dragging.
+While a game plays, the button in the corner turns the screen over: the
+game stops (its sound too) and the back shows the settings and a way back to
+your disks; Resume turns it back and the game goes on. The game also stops
+while the page is in the background. Settings, also in the library's
+settings button, are kept per device:
+
+- Touch: Trackpad (drag to move the pointer from where it is, tap to click
+  where you tap) or Direct (the pointer is under your finger, the button
+  down while you touch). Trackpad suits games like Shufflepuck, whose paddle
+  follows the pointer across the whole screen; Direct suits menus and
+  dragging.
+- Key pad: on-screen keys, described below.
 
 A hardware keyboard, Bluetooth or built in, types on the Mac while a game
 plays: Command is Command (the Windows key on a PC keyboard), Option is
 Option or Alt. The Mac makes its own key repeats, and keys held when the page
-loses the keyboard are let go. "Key pad" on the shelf adds on-screen keys at
-the left for games played from the keyboard: Q W E / A S D / Z X C, as Dark
-Castle uses. Several fingers work at once, on the pad and on the screen.
+loses the keyboard are let go. The key pad setting adds on-screen keys in a
+column of their own at the left, for games played from the keyboard: Q W E /
+A S D / Z X C, as Dark Castle uses. Several fingers work at once, on the pad
+and on the screen.
 
 The page keeps whatever the game writes to its disk, such as saved games and
 high scores, when the page is hidden or closed.

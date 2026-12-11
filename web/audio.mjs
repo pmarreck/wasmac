@@ -40,6 +40,10 @@ export class MacAudio {
     return this.context?.state === 'running';
   }
 
+  // Silences output while the Mac is paused, and brings it back.
+  pause() { if (this.context?.state === 'running') this.context.suspend(); }
+  resume() { if (this.context && this.context.state !== 'running') this.context.resume(); }
+
   // One buffer from the emulator: `samples` is a view of Wasm memory, valid
   // only during this call.
   play(samples, rate) {
