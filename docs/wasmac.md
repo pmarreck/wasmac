@@ -54,3 +54,20 @@ information. Executor reads a host file's resource fork and Finder information
 from an AppleDouble (`%Name` or `._Name`) or MacBinary form beside it.
 
 See `docs/subsystems/browser-host.md` for how the browser front end works.
+
+## Serving it to a phone
+
+An iPhone installs the site and keeps it offline only from an HTTPS origin.
+On a Linux machine on a tailnet,
+
+```
+scripts/serve-on-tailnet          # build and serve; prints the URL
+scripts/serve-on-tailnet --stop   # take it down
+```
+
+builds the site, runs it as a systemd user service on 127.0.0.1:9091, and
+has Tailscale serve the same port over HTTPS with the machine's tailnet
+certificate. Open the printed `https://<machine>.<tailnet>.ts.net:9091` on
+the phone. It refuses the ports Funnel can open to the Internet, and it only
+changes or removes a Tailscale entry it recorded as its own.
+`checks.serve-tailnet` tests this against fake daemons.

@@ -15,7 +15,7 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { launchChromium, until } from './chromium.mjs';
-import { serve } from './serve.mjs';
+import { serve } from '../../scripts/static-server.mjs';
 
 const [site, disk, toneDisk, out] = process.argv.slice(2);
 if (!site || !disk || !toneDisk || !out) {

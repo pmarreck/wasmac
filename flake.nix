@@ -244,9 +244,33 @@
           ${self'.packages.headless}/bin/executor-tool mkdisk \
             "$out/wasmac-tone.dsk" "Wasmac Tone" "$PWD/tone/Wasmac Tone"
         '';
+        # The browser tests and the static server they share with the
+        # tailnet service.
+        browserTestSource = pkgs.lib.fileset.toSource {
+          root = ./.;
+          fileset = pkgs.lib.fileset.unions [ ./tests/browser ./scripts/static-server.mjs ];
+        };
+
+        # Serves a built site (WASMAC_HOST, WASMAC_PORT).
+        serveSite = pkgs.writeShellApplication {
+          name = "wasmac-serve-site";
+          runtimeInputs = [ pkgs.nodejs ];
+          text = ''exec node ${./scripts/static-server.mjs} "$@"'';
+        };
+
+        # Publishes a built site to this machine's tailnet over HTTPS, so a
+        # phone on the tailnet can install it; see scripts/serve-tailnet.bash.
+        serveTailnet = pkgs.writeShellApplication {
+          name = "wasmac-serve-tailnet";
+          runtimeInputs = [ pkgs.curl pkgs.jq ];
+          text = "server=${serveSite}/bin/wasmac-serve-site\n"
+            + builtins.readFile ./scripts/serve-tailnet.bash;
+        };
       in {
         packages = {
           boost-wasm = boostWasm;
+          serve-site = serveSite;
+          serve-tailnet = serveTailnet;
           browser-runtime = browserRuntime;
           inherit site;
           test-disk = testDisk;
@@ -362,9 +386,8 @@
           } ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"
-            cp -r ${./tests/browser} tests
             status=0
-            node tests/page.mjs ${site} ${testDisk}/wasmac-test.dsk \
+            node ${browserTestSource}/tests/browser/page.mjs ${site} ${testDisk}/wasmac-test.dsk \
               ${testDisk}/wasmac-tone.dsk "$out" > result.txt || status=$?
             cat result.txt
             [ "$status" = 0 ] || exit "$status"
@@ -375,6 +398,18 @@
           # Browser application (no Apple ROM or System file) through the
           # real browser front end and draws a screen.  The output keeps a
           # screenshot as evidence.
+          # The tailnet script against fake tailscale, systemctl and
+          # systemd-run commands; the real daemons are never touched.
+          serve-tailnet = pkgs.runCommand "wasmac-serve-tailnet-check" {
+            nativeBuildInputs = [ pkgs.nodejs ];
+          } ''
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME"
+            SERVE_TAILNET=${serveTailnet}/bin/wasmac-serve-tailnet \
+              node --test ${./tests/serve-tailnet.check.mjs}
+            touch "$out"
+          '';
+
           browser-smoke = pkgs.runCommand "wasmac-browser-smoke"
             { nativeBuildInputs = [ pkgs.nodejs ]; } ''
             mkdir -p "$out"

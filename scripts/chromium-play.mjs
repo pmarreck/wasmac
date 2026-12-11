@@ -8,7 +8,7 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { launchChromium } from '../tests/browser/chromium.mjs';
-import { serve } from '../tests/browser/serve.mjs';
+import { serve } from './static-server.mjs';
 
 const [site, disk, out, seconds = '30'] = process.argv.slice(2);
 if (!site || !disk || !out) {
