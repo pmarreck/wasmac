@@ -21,16 +21,25 @@
         # the submodules and their patches.  Docs, the plan, the browser
         # shell and its tests are left out, so editing them does not rebuild
         # the emulator.
+        emulatorFiles = pkgs.lib.fileset.unions [
+          ./CMakeLists.txt ./cmake ./src ./res ./icon
+          # CPack reads these at configure time.
+          ./README.md ./COPYING
+          ./syn68k ./PowerCore ./cxmon ./lmdb ./lmdbxx ./cmrc ./multiversal
+          ./patches
+        ];
         buildSource = pkgs.lib.fileset.toSource {
           root = ./.;
           fileset = pkgs.lib.fileset.unions [
-            ./CMakeLists.txt ./cmake ./src ./res ./icon ./tools
-            # CPack reads these at configure time.
-            ./README.md ./COPYING
+            emulatorFiles ./tools
             (pkgs.lib.fileset.difference ./tests ./tests/browser)
-            ./syn68k ./PowerCore ./cxmon ./lmdb ./lmdbxx ./cmrc ./multiversal
-            ./patches
           ];
+        };
+        # The browser build adds neither tools nor the native tests, so
+        # changing them does not rebuild the runtime.
+        browserSource = pkgs.lib.fileset.toSource {
+          root = ./.;
+          fileset = emulatorFiles;
         };
 
         # 64-bit Windows cross build with MinGW-w64, using UCRT rather than
@@ -189,7 +198,7 @@
         browserRuntime = pkgs.stdenv.mkDerivation {
           pname = "wasmac-browser-runtime";
           version = "0.1.0";
-          src = buildSource;
+          src = browserSource;
           nativeBuildInputs = browserTools;
           dontUseCmakeConfigure = true;
           postPatch = ''
