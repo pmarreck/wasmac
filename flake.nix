@@ -434,17 +434,12 @@
             touch "$out"
           '';
 
-          # The GitHub Pages publisher (shellcheck, then a scratch repository
-          # whose origin is a local bare one, with a fake gh): it publishes
-          # exactly the site, labeled with its build revision, as the next
-          # gh-pages commit, and a dry run or a dirty checkout pushes nothing.
-          publish-pages = pkgs.runCommand "wasmac-publish-pages-check" {
-            nativeBuildInputs = [ pkgs.nodejs pkgs.git pkgs.shellcheck ];
+          # The GitHub Pages workflow, linted (actionlint, with shellcheck on
+          # its run steps), so a broken deploy fails here and not on GitHub.
+          workflows = pkgs.runCommand "wasmac-workflows-check" {
+            nativeBuildInputs = [ pkgs.actionlint pkgs.shellcheck ];
           } ''
-            export HOME="$TMPDIR/home"
-            mkdir -p "$HOME"
-            shellcheck ${./scripts/publish-pages}
-            PUBLISH_PAGES=${./scripts/publish-pages} node --test ${./tests/publish-pages.check.mjs}
+            actionlint ${./.github/workflows/pages.yml}
             touch "$out"
           '';
 

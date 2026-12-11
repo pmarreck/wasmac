@@ -94,20 +94,13 @@ listed. To offer a different folder, pass it after the site:
 
 ## Publishing to GitHub Pages
 
-```
-scripts/publish-pages             # build the site and publish it
-scripts/publish-pages --dry-run   # build and record it locally; push nothing
-```
+`.github/workflows/pages.yml` builds `.#site` with Nix from each commit
+pushed to master and deploys it to GitHub Pages; a newer push cancels an
+older build. The site build itself fails if the site holds anything a player
+brings: a file the page would accept as a disk, or one named like a disk
+image, archive or ROM (`scripts/check-public-site.mjs`). `checks.workflows`
+lints the workflow with actionlint, so a broken deploy fails in `./test`.
 
-builds `.#site`, records exactly its files as the next commit of the
-`gh-pages` branch (labeled `rN-abcdef` after the commit it was built from)
-and pushes it to origin, turning Pages on for that branch the first time.
-Commit and push your changes first: it refuses a checkout with uncommitted
-changes, and a commit origin does not have, since pushing there is what
-passed the push gate with its test evidence. The gh-pages commit holds built
-files and no flake, so its push names that reason to the gate
-(`pushEvidence.noCode`), for that push only.
-The site build itself fails if the site holds anything a player brings: a
-file the page would accept as a disk, or one named like a disk image,
-archive or ROM (`scripts/check-public-site.mjs`). `checks.publish-pages`
-tests the publisher against a local bare repository and a fake `gh`.
+A fork runs no workflows until its owner enables them once in the
+repository's Actions tab, and Pages must be set to deploy from GitHub
+Actions (Settings, Pages, Source).

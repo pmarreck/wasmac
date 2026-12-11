@@ -1,0 +1,49 @@
+# Builds the Wasmac site with Nix from each commit pushed to master and
+# deploys it to GitHub Pages. The site build itself refuses any player data
+# (scripts/check-public-site.mjs): the page, Executor's runtime and icons
+# only; players bring their own disks.
+name: Pages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the newest commit's site matters: a newer push cancels an older build.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: cachix/install-nix-action@v31
+      - name: Build the site
+        run: |
+          nix build .#site --print-build-logs
+          # Pages takes plain files: copy them out of the store, writable.
+          cp -rL --no-preserve=mode result/. _site
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
