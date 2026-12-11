@@ -1,6 +1,6 @@
-add_executable(executor-tool executor-tool.cpp)
+add_executable(executor-tool executor-tool.cpp mkdisk.cpp)
 
-target_link_libraries(executor-tool romlib mon)
+target_link_libraries(executor-tool romlib mon mkvol)
 
 target_compile_features(executor-tool PRIVATE cxx_std_20)
 
@@ -13,3 +13,5 @@ if(PNG_FOUND)
 else()
     message(STATUS "executor-mcp will not be built: libpng not found")
 endif()
+
+install(TARGETS executor-tool RUNTIME DESTINATION bin)

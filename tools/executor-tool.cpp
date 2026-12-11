@@ -5,7 +5,7 @@
  * output and files written to the host go through std::cout / std::ofstream
  * rather than the File Manager.
  *
- * It initialises just enough of Executor to get the File Manager, the HFS /
+ * It initializes just enough of Executor to get the File Manager, the HFS /
  * LocalVolume back ends and the Resource Manager running, then exposes them
  * through a handful of sub-commands.  68K disassembly reuses cxmon's
  * disassembler, so the output has the usual MacOS syntax and A-line trap
@@ -103,7 +103,7 @@ namespace
 }
 
 /* ------------------------------------------------------------------ */
-/* initialisation                                                      */
+/* initialization                                                      */
 /* ------------------------------------------------------------------ */
 
 namespace
@@ -491,7 +491,7 @@ namespace
     /* Print addresses numerically.  cxmon's own generic_print_address()
      * substitutes low-memory global names for *any* address in 0x100..0x3000,
      * which for a blob disassembled at offset 0 would mislabel branch targets
-     * too; that behaviour is available via --lowmem.  A-line traps are always
+     * too; that behavior is available via --lowmem.  A-line traps are always
      * named (via mon_macos_mode). */
     void printAddressNumber(bfd_vma addr, disassemble_info *info)
     {
@@ -605,6 +605,8 @@ static void cmdDisRes(const std::vector<std::string> &args)
 /* main                                                                */
 /* ------------------------------------------------------------------ */
 
+void cmdMkdisk(const std::vector<std::string> &args);  // mkdisk.cpp
+
 static void usage()
 {
     std::cout <<
@@ -623,8 +625,11 @@ static void usage()
         "  dump <file> <type> <id> <out>    write resource data to <out>\n"
         "  dis <hostfile> [<start>] [<end>]          disassemble a host file\n"
         "  disres <file> <type> <id> [<s>] [<e>]     disassemble a resource\n"
+        "  mkdisk <image> <volume name> <file>...    make an HFS disk image\n"
+        "                                   holding these files, with their\n"
+        "                                   resource forks and Finder info\n"
         "\n"
-        "--lowmem names low-memory globals in address operands (cxmon's behaviour;\n"
+        "--lowmem names low-memory globals in address operands (cxmon's behavior;\n"
         "off by default because it also mislabels branch targets in a raw blob).\n"
         "\n"
         "<type> is 4 characters (e.g. PACK) or 0xRRGGBBAA; <id> is -32768..65535;\n"
@@ -699,6 +704,8 @@ int main(int argc, char **argv)
         cmdDis(args);
     else if(command == "disres")
         cmdDisRes(args);
+    else if(command == "mkdisk")
+        cmdMkdisk(args);
     else
     {
         std::cerr << "executor-tool: unknown command '" << command << "'\n";
