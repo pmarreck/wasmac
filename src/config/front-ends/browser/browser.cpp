@@ -1,5 +1,8 @@
 #include "browser.h"
+#include "browser_sound.h"
 
+#include <prefs/prefs.h>
+#include <sound/sounddriver.h>
 #include <time/syncint.h>
 
 #include <emscripten.h>
@@ -43,6 +46,11 @@ BrowserVideoDriver::BrowserVideoDriver(IEventListener *listener, int &, char *[]
 {
     instance = this;
     syncint_set_host_yield(&hostYield);
+
+    /* Sound goes to the page; with a working driver, the Sound Manager
+       plays rather than only pretending to. */
+    sound_driver = new BrowserSound();
+    ROMlib_PretendSound = soundon;
 }
 
 BrowserVideoDriver::~BrowserVideoDriver()

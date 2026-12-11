@@ -4,6 +4,8 @@ if(EMSCRIPTEN)
         default_vdriver.h
         browser.h
         browser.cpp
+        browser_sound.h
+        browser_sound.cpp
     )
     target_include_directories(front-end-browser PUBLIC .)
     target_link_libraries(front-end-browser syn68k romlib)

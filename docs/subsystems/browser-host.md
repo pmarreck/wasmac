@@ -73,6 +73,23 @@ interrupt from SIGALRM or a timer thread. A page has neither. With
   `Module.wasmacSetTitle(name)`, `Module.wasmacBeep()`,
   `Module.wasmacExited()`.
 
+## Sound
+
+`BrowserSound` (`browser_sound.cpp`) replaces the fake sound driver. The
+Sound Manager's mixer fills 512-sample (23 ms) 8-bit buffers at 22255 Hz,
+paced by the Time Manager, and each finished buffer goes to
+`Module.wasmacAudio(samples, rate)`. The Time Manager works in whole
+milliseconds, so the driver keeps a fractional running deadline and primes
+each period for the time left, which does not drift. The front end sets the
+Sound Manager to play (`soundon`) instead of Executor's default of only
+pretending.
+
+The page (`web/audio.mjs`) converts each buffer to floating point and
+schedules it on an `AudioContext` 40 ms ahead, dropping buffers that would
+start more than 250 ms ahead; silent buffers are not scheduled. The context
+is created and resumed inside the first tap or click, as iPhone Safari
+requires.
+
 ## Platform differences
 
 - Files live in Emscripten's in-memory file system. `LocalVolume` uses the
