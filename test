@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# The one complete check: builds every flake check for this system in the Nix
+# sandbox.  Checks are discovered, so a new one cannot be left out.
+set -eu
+CDPATH= cd "$(dirname "$0")"
+system=$(nix eval --impure --raw --expr builtins.currentSystem)
+names=$(nix eval --raw ".#checks.$system" \
+  --apply 'cs: builtins.concatStringsSep " " (builtins.attrNames cs)')
+[ -n "$names" ] || { echo "test: no flake checks for $system" >&2; exit 1; }
+set --
+for name in $names; do
+  set -- "$@" ".#checks.$system.$name"
+done
+echo "test: building checks: $names" >&2
+exec nix build --no-link --print-build-logs "$@"

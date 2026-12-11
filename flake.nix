@@ -208,6 +208,24 @@
             windows = self'.packages.windows-qt6;
         };
 
+        # `./test` builds every check.  The sandbox gives the tests a private
+        # HOME, so they cannot write into the user's ~/.executor.
+        checks = {
+          # The inherited native suite.  Tests labelled xfail are known
+          # upstream failures, excluded as upstream CI excludes them.
+          native-tests = self'.packages.headless.overrideAttrs (old: {
+            name = "executor2000-native-tests";
+            doCheck = true;
+            checkPhase = ''
+              runHook preCheck
+              export HOME="$NIX_BUILD_TOP/home"
+              mkdir -p "$HOME"
+              ctest -LE xfail --output-on-failure -j"$NIX_BUILD_CORES"
+              runHook postCheck
+            '';
+          });
+        };
+
         devShells.default = pkgs.mkShell {
           inputsFrom = [ self'.packages.default ];
           packages = [ pkgs.tracy ];
