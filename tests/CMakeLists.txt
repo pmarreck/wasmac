@@ -42,6 +42,7 @@ set(NATIVE_TEST_SOURCES
         diskimageapp.cpp
         # The old Sound Driver, driven through its mixer entry point.
         sound_legacy.cpp
+        prefs_config_names.cpp
         sane.cpp
         localvolume_macbinary.cpp
         responsiveness.cpp
