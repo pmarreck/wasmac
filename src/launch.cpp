@@ -107,82 +107,13 @@ LONGINT Executor::ROMlib_creator;
 uint32_t Executor::ROMlib_version_long;
 
 
-static void
-cfm_launch(Handle cfrg0, OSType desired_arch, FSSpecPtr fsp)
+launch_failure_t Executor::launchFailureFor(bool has68KCode, bool hasPowerPCCode, bool hasCFM68KCode)
 {
-    cfir_t *cfirp;
-
-    cfirp = ROMlib_find_cfrg(cfrg0, desired_arch, kApplicationCFrag,
-                             (StringPtr) "");
-
-    if(cfirp)
-    {
-        GUEST<Ptr> mainAddr;
-        Str255 errName;
-        GUEST<ConnectionID> c_id;
-
-        unsigned char empty[] = { 0 };
-
-        if(CFIR_LOCATION(cfirp) == kOnDiskFlat)
-        {
-            // #warning were ignoring a lot of the cfir attributes
-           OSErr err = GetDiskFragment(fsp, CFIR_OFFSET_TO_FRAGMENT(cfirp),
-                            CFIR_FRAGMENT_LENGTH(cfirp), empty,
-                            kLoadLib,
-                            &c_id,
-                            &mainAddr,
-                            errName);
-            fprintf(stderr, "GetDiskFragment -> err == %d\n", err);
-
-        }
-        else if(CFIR_LOCATION(cfirp) == kOnDiskSegmented)
-        {
-            ResType typ;
-            INTEGER id;
-            Handle h;
-
-            typ = (ResType)CFIR_OFFSET_TO_FRAGMENT(cfirp);
-            id = CFIR_FRAGMENT_LENGTH(cfirp);
-            h = GetResource(typ, id);
-            HLock(h);
-            GetMemFragment(*h, GetHandleSize(h), empty, kLoadLib,
-                           &c_id, &mainAddr, errName);
-
-            fprintf(stderr, "Memory leak from segmented fragment\n");
-        }
-        {
-            void *mainAddr1 = (void*) mainAddr;
-            uint32_t new_toc = ((GUEST<uint32_t>*)mainAddr1)[1];
-            uint32_t new_pc = ((GUEST<uint32_t>*)mainAddr1)[0];
-
-            printf("ppc start: r2 = %08x, %08x\n", new_toc, new_pc);
-
-            PowerCore& cpu = getPowerCore();
-            cpu.r[2] = new_toc;
-            cpu.r[1] = EM_A7-1024;
-
-            cpu.syscall = &builtinlibs::handleSC;
-
-#if SIZEOF_CHAR_P == 4
-            cpu.memoryBases[0] = (void*)ROMlib_offset;
-            cpu.memoryBases[1] = nullptr;
-            cpu.memoryBases[2] = nullptr;
-            cpu.memoryBases[3] = nullptr;
-#elif SIZEOF_CHAR_P >= 8
-            cpu.memoryBases[0] = (void*)ROMlib_offsets[0];
-            cpu.memoryBases[1] = (void*)ROMlib_offsets[1];
-            cpu.memoryBases[2] = (void*)ROMlib_offsets[2];
-            cpu.memoryBases[3] = (void*)ROMlib_offsets[3];
-#endif
-
-            if(base::Debugger::instance)
-                base::Debugger::instance->initProcess(new_pc);
-            executePPC(new_pc);
-        }
-    }
-    else
-        fprintf(stderr, "Code fragment not found\n");
-    C_ExitToShell();
+    if(has68KCode)
+        return launch_no_failure;
+    if(hasPowerPCCode)
+        return launch_ppc_only;
+    return hasCFM68KCode ? launch_cfm_requiring : launch_damaged;
 }
 
 launch_failure_t Executor::ROMlib_launch_failure = launch_no_failure;
@@ -290,17 +221,14 @@ static void launchchain(ConstStringPtr fName, INTEGER vRefNum, Boolean resetmemo
     bool havePowerPCCode = cfrg0
             && ROMlib_find_cfrg(cfrg0, "pwpc"_4,
                                 kApplicationCFrag, (StringPtr) "");
+    bool haveCFM68KCode = cfrg0
+            && ROMlib_find_cfrg(cfrg0, "m68k"_4,
+                                kApplicationCFrag, (StringPtr) "");
 
-    if(havePowerPCCode && ROMlib_prefer_ppc)
-        code0 = nullptr;
-    
-    if(!havePowerPCCode && !code0)
+    launch_failure_t failure = launchFailureFor(code0 != nullptr, havePowerPCCode, haveCFM68KCode);
+    if(failure != launch_no_failure)
     {
-        if(cfrg0 && ROMlib_find_cfrg(cfrg0, "m68k"_4,
-                                     kApplicationCFrag, (StringPtr) ""))
-            ROMlib_launch_failure = launch_cfm_requiring;
-        else
-            ROMlib_launch_failure = launch_damaged;
+        ROMlib_launch_failure = failure;
         C_ExitToShell();
     }
 
@@ -395,15 +323,7 @@ static void launchchain(ConstStringPtr fName, INTEGER vRefNum, Boolean resetmemo
     if(finfo.fdType == "MPST"_4)
         mpw::SetupTool();
 
-    if(code0)
-        beginexecutingat(guest_cast<LONGINT>(LM(CurrentA5)) + LM(CurJTOffset) + 2);
-    else
-    {
-        FSSpec fs;
-
-        FSMakeFSSpec(ROMlib_exevrefnum, 0, ROMlib_exefname, &fs);
-        cfm_launch(cfrg0, "pwpc"_4, &fs);
-    }
+    beginexecutingat(guest_cast<LONGINT>(LM(CurrentA5)) + LM(CurJTOffset) + 2);
 }
 
 void Executor::Chain(ConstStringPtr fName, INTEGER vRefNum)

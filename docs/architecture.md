@@ -10,7 +10,7 @@ This document is intended for C++ developers who want to contribute to Executor 
 
 Executor 2000 is a classic Mac OS emulator targeting the 68K/early-PPC era (roughly 1984–1995). Its defining property is that it requires **no ROM file** and no original Apple software: every Mac OS API call is handled by a C++ implementation inside Executor itself. This philosophy is identical to WINE for Windows.
 
-The project originated commercially at ARDI in the 1990s, was open-sourced in 2008, and has been modernised ("2000") since 2019. It currently builds and runs on 64-bit Linux, macOS, and Windows, and includes rootless windowing (emulated windows appear on the host desktop).
+The project originated commercially at ARDI in the 1990s, was open-sourced in 2008, and has been modernized ("2000") since 2019. It currently builds and runs on 64-bit Linux, macOS, and Windows, and includes rootless windowing (emulated windows appear on the host desktop).
 
 ---
 
@@ -41,7 +41,7 @@ The project originated commercially at ARDI in the 1990s, was open-sourced in 20
 ┌────────────▼──────────────────────────────┐
 │   CPU Emulation                           │
 │   syn68k (68K dynamic recompiler)         │
-│   PowerCore (PPC interpreter)             │
+│   (no PowerPC interpreter: 68K only)      │
 └────────────┬──────────────────────────────┘
              │ I/O delivered through
 ┌────────────▼──────────────────────────────┐
@@ -120,9 +120,9 @@ LM(ROMBase)   // returns GUEST<uint32_t>&
 
 `ROMlib_destroy_blocks()` invalidates the syn68k translation cache for a range of guest addresses, required whenever guest code is modified (e.g., after `BlockMove` into an executable area).
 
-### PowerCore — PPC interpreter
+### PowerPC: no interpreter
 
-`PowerCore/` is a git submodule containing a PowerPC interpreter. `execute68K` and `executePPC` (`src/base/cpu.h`) switch `currentCPUMode` accordingly. `executePPC` sets the CIA (current instruction address) and `lr = 0xFFFFFFFC` (a sentinel return address that terminates the interpreter) and calls `cpu.execute()`.
+Upstream Executor interprets PowerPC code with PowerCore, a submodule. This fork has no PowerPC interpreter: `src/powercore-stub/PowerCore.h` keeps the PowerPC CPU state (registers, memory bases, hooks) that the trap marshaling and debugger are written against, so they compile unchanged. The launcher runs a fat program's 68K code and refuses a PowerPC-only program (`launchFailureFor` in `src/launch.cpp`, `launch_ppc_only`), and `executePPC` (`src/base/cpu.h`), reached when a 68K program calls PowerPC code, reports that and returns to the shell.
 
 `CPUMode currentCPUMode` tracks which CPU is currently running, which matters for Mixed Mode callbacks (see §10).
 
@@ -362,7 +362,7 @@ The top-level `CMakeLists.txt` enforces out-of-source builds (in-source builds a
 | Target | Contents |
 |--------|----------|
 | `syn68k` | 68K recompiler (submodule) |
-| `PowerCore` | PPC interpreter (submodule) |
+| `src/powercore-stub` | PowerPC CPU state without an interpreter (upstream's PowerCore submodule is not used) |
 | `cxmon` | Debugger (submodule, GPL v2+) |
 | `lmdb` / `lmdbxx` | LMDB storage engine and its C++ wrapper (submodules) |
 | `cmrc` (`resources`) | CMakeRC resource bundle |
@@ -382,9 +382,9 @@ Several parts of the build run scripts before compilation:
 - Bison generates the parser for the preferences file (`src/prefs/parse.ypp`).
 - Perl generates QuickDraw blitter code (`src/quickdraw/makerawblt.pl`).
 
-### Submodule initialisation
+### Submodule initialization
 
-All eight submodules (`syn68k`, `PowerCore`, `cxmon`, `lmdb`, `lmdbxx`, `cmrc`, `multiversal`, `tests/googletest`) must be initialised before CMake will succeed:
+All seven submodules (`syn68k`, `cxmon`, `lmdb`, `lmdbxx`, `cmrc`, `multiversal`, `tests/googletest`) must be initialized before CMake will succeed:
 
 ```bash
 git submodule update --init --recursive

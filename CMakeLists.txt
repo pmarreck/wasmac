@@ -89,14 +89,16 @@ cmrc_add_resource_library(resources
     )
 
 add_subdirectory(syn68k)
-add_subdirectory(PowerCore)
+# No PowerPC interpreter: the CPU state Executor's code is written against
+# (src/powercore-stub/PowerCore.h).
+add_subdirectory(src/powercore-stub)
 add_subdirectory(cxmon)
 add_subdirectory(src)
 if(EMSCRIPTEN)
     # A cross build runs its generator programs on the build machine.
     # Emscripten's toolchain runs them under Node; give them the host
     # filesystem, since they read and write files in the build tree.
-    foreach(generator syngen powergenerator map_to_c
+    foreach(generator syngen map_to_c
                       mkseedtables mkultable mksspairtable)
         target_link_options(${generator} PRIVATE
             -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1)

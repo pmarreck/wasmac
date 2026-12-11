@@ -1,6 +1,8 @@
 #include <base/cpu.h>
 #include <PowerCore.h>
 #include <prefs/prefs.h>
+#include <error/system_error.h>
+#include <SegmentLdr.h>
 
 namespace Executor
 {
@@ -24,13 +26,15 @@ void Executor::execute68K(uint32_t addr)
     currentCPUMode = CPUMode::m68k;
     CALL_EMULATOR(addr);
 }
+/* There is no PowerPC interpreter (src/powercore-stub/PowerCore.h): a 68K
+ * program that calls PowerPC code is told so and ends. */
 void Executor::executePPC(uint32_t addr)
 {
-    currentCPUMode = CPUMode::ppc;
-    auto& cpu = getPowerCore();
-    cpu.CIA = addr;
-    cpu.lr = 0xFFFFFFFC;
-    cpu.execute();
+    (void)addr;
+    system_error("That application called PowerPC code.  This version of "
+                 "Executor doesn't run PowerPC code.",
+                 0, "OK", nullptr, nullptr, nullptr, nullptr, nullptr);
+    C_ExitToShell();
 }
 
 

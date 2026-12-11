@@ -38,21 +38,6 @@ public:
         execute68K(BASE);
     }
 
-    void ppc(std::initializer_list<uint32_t> code)
-    {
-        auto p = ptr_from_longint<GUEST<uint32_t>*>(BASE);
-        for(auto w : code)
-            *p++ = w;
-
-        ppc();
-    }
-
-    void ppc()
-    {
-        getPowerCore().flushCache();
-        executePPC(BASE);
-    }
-
 #if !ABSOLUTE_ADDR
     Ptr basePtr;
 
@@ -139,20 +124,6 @@ TEST_F(CPU, freedBlockRunsNewCode)
     EXPECT_EQ(2u, writeAndRun(block, 2));
 }
 
-TEST_F(CPU, executePPC)
-{
-    getPowerCore().r[3] = 0;
-    ppc({
-        0x60000000,  //  nop
-        0x38600036,  //  li r3, 54
-        0x3860002a,  //  li r4, 42
-        0x4e800020   //  blr
-    });
-
-    EXPECT_EQ(42, getPowerCore().r[3]);
-}
-
-
 TEST_F(CPU, breakpoint68K)
 {
     thread_local syn68k_addr_t stoppedD0;
@@ -187,42 +158,6 @@ TEST_F(CPU, breakpoint68K)
     EXPECT_EQ(1, breakHit);
     EXPECT_EQ(54, stoppedD0);
     EXPECT_EQ(BASE + 6, stoppedAddr);
-}
-
-TEST_F(CPU, breakpointPPC)
-{
-    auto& cpu = getPowerCore();
-    cpu.r[3] = 0;
-
-    thread_local int breakHit;
-    thread_local syn68k_addr_t stoppedAddr, stoppedR3;
-    breakHit = 0;
-    stoppedAddr = stoppedR3 = 0;
-
-    cpu.getNextBreakpoint = [](syn68k_addr_t addr) -> syn68k_addr_t {
-        if(breakHit == 0 && addr <= BASE + 8)
-            return BASE + 8;
-        else
-            return 0xFFFFFFFF;
-    };
-    cpu.debugger = [](PowerCore& cpu) {
-        breakHit++;
-        stoppedAddr = cpu.CIA;
-        stoppedR3 = cpu.r[3];
-        cpu.flushCache();
-    };
-
-    ppc({
-        0x60000000,  //  nop
-        0x38600036,  //  li r3, 54
-        0x3860002a,  //  li r4, 42
-        0x4e800020   //  blr
-    });
-
-    EXPECT_EQ(42, cpu.r[3]);
-    EXPECT_EQ(1, breakHit);
-    EXPECT_EQ(54, stoppedR3);
-    EXPECT_EQ(BASE + 8, stoppedAddr);
 }
 
 TEST_F(CPUSingleStep, basic68K)

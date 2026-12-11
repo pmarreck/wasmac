@@ -193,7 +193,6 @@ libraries, and some which are maintained together with Executor.
 
 #### Components maintained along with Executor 2000:
 - autc04/syn68k (68K emulator core)
-- autc04/PowerCore (PowerPC emulator core)
 - autc04/multiversal (classic MacOS API definitions plus generator scripts)
 
 ### Directories 

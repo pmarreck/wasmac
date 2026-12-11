@@ -2,7 +2,7 @@
   description = "Executor 2000 - classic mac emulator";
 
   inputs = {
-    # The emulator's own dependencies (syn68k, PowerCore, cxmon, lmdb,
+    # The emulator's own dependencies (syn68k, cxmon, lmdb,
     # multiversal, ...) are git submodules.  Without this, the git fetcher
     # copies only the superproject's tracked files and the build fails with
     # "The git submodule 'syn68k' is not available".
@@ -25,7 +25,7 @@
           ./CMakeLists.txt ./cmake ./src ./res ./icon
           # CPack reads these at configure time.
           ./README.md ./COPYING
-          ./syn68k ./PowerCore ./cxmon ./lmdb ./lmdbxx ./cmrc ./multiversal
+          ./syn68k ./cxmon ./lmdb ./lmdbxx ./cmrc ./multiversal
           ./patches
         ];
         buildSource = pkgs.lib.fileset.toSource {
@@ -116,8 +116,8 @@
               "-DCMAKE_CROSSCOMPILING_EMULATOR=${pkgs.wine64}/bin/wine64"
             ] ++ extraCmakeFlags;
 
-            # Wine runs the cross-compiled generator programs (`syngen`,
-            # `powergenerator`) during the build.  It needs a writable prefix,
+            # Wine runs the cross-compiled generator programs (`syngen` and
+            # the others) during the build.  It needs a writable prefix,
             # which the sandbox's HOME (/homeless-shelter) cannot provide, and
             # the prefix must be created once up front: ninja starts several
             # generator processes in parallel and concurrent first runs race.
@@ -290,8 +290,6 @@
             section "CMakeRC, the compiled-in resources" ${./cmrc/LICENSE.txt}
             section "LMDB" ${./lmdb/libraries/liblmdb/LICENSE}
             section "lmdbxx" ${./lmdbxx/UNLICENSE}
-            printf '\n==== PowerCore, the PowerPC interpreter (Wolfgang Thaller)\n\n'
-            printf 'Its repository, https://github.com/autc04/PowerCore, states no license.\n'
             printf '\n==== Boost %s\n\n' ${pkgs.boost.version}
             tar -xOf ${pkgs.boost.src} --wildcards '*/LICENSE_1_0.txt'
             section "Emscripten" "$em/LICENSE"

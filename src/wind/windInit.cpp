@@ -159,17 +159,10 @@ Executor may die without warning because of this mismatch",
                          0, "OK", nullptr, nullptr, nullptr, nullptr, nullptr);
             break;
         case launch_ppc_only:
-#if !defined(powerpc) && !defined(__ppc__)
             system_error("That application is PowerPC-only.  This version of "
                          "Executor doesn't run PowerPC applications.  "
                          "You need to find an M68k version of that application.",
                          0, "OK", nullptr, nullptr, nullptr, nullptr, nullptr);
-#else
-            system_error("That application is PowerPC-only.  To attempt to run "
-                         "it, Executor must be started using the \"-ppc\" "
-                         "command-line switch.",
-                         0, "OK", nullptr, nullptr, nullptr, nullptr, nullptr);
-#endif
             break;
         case launch_damaged:
             system_error("That application appears damaged (lacks CODE and cfrg).",

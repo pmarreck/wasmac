@@ -287,7 +287,6 @@ static std::vector<std::string> parseCommandLine(int& argc, char **argv)
 
     po::options_description emulation("Emulation");
     emulation.add_options()
-        ("ppc", po::bool_switch(&ROMlib_prefer_ppc), "prefer PowerPC code in FAT binaries")
 #ifdef GENERATE_NATIVE_CODE
         ("no-jit", pox::inverted_bool_switch(&use_native_code_p), "enable JIT compiler")
 #endif

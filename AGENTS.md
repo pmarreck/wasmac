@@ -1,9 +1,12 @@
 # AGENTS.md
 
-Executor 2000 is a classic Mac OS emulator (68K and PowerPC). It needs no ROM
-and no Apple software: every Mac OS trap is re-implemented in C++, in the spirit
-of WINE. 68K code is dynamically recompiled by syn68k; PPC code is interpreted by
-PowerCore. Emulated windows can appear rootless on the host desktop.
+Executor 2000 is a classic Mac OS emulator. It needs no ROM and no Apple
+software: every Mac OS trap is re-implemented in C++, in the spirit of WINE.
+68K code is dynamically recompiled by syn68k. Upstream Executor also interprets
+PowerPC code with PowerCore; this fork runs 68K code only (a fat program runs
+its 68K code, a PowerPC-only one is refused) and builds against
+`src/powercore-stub/`, the PowerPC CPU state without an interpreter. Emulated
+windows can appear rootless on the host desktop.
 
 Deeper background is in `docs/architecture.md` (high-level overview) and
 `docs/subsystems/*.md` (one file per subsystem). Read the relevant one before
@@ -26,8 +29,8 @@ Two setups are supported, and the build/test commands differ slightly.
 
 ## Build and test
 
-Check out the submodules first (there are eight: syn68k, PowerCore, cxmon, lmdb,
-lmdbxx, cmrc, multiversal, tests/googletest):
+Check out the submodules first (there are seven: syn68k, cxmon, lmdb, lmdbxx,
+cmrc, multiversal, tests/googletest):
 
 ```
 git submodule update --init --recursive
@@ -56,7 +59,7 @@ ctest --test-dir build
 direnv exec . ctest --test-dir build
 ```
 
-A few `FileTest` cases are expected to fail: they are labelled `xfail` and are
+A few `FileTest` cases are expected to fail: they are labeled `xfail` and are
 not regressions (CI runs `ctest -LE xfail`).
 
 The Mac-application test suite is separate. `tests/` cross-compiles Mac binaries
@@ -168,7 +171,7 @@ traps), `Register<...>` (most OS traps), and `CCall`. Pick the convention of the
 original Mac API. `Raw` is only a legacy tag; raw handlers are declared with
 `executor_raw: true` and run through `invokeFromRaw68K`.
 
-The marshalling itself is generated. For every signature in the set (generated
+The marshaling itself is generated. For every signature in the set (generated
 traps, `funptr:` types, and `executor_marshaling: true` declarations)
 multiversal emits `invokeFrom68K`, `invokeFromPPC`, `invokeUPP` and
 `createCallbackUPP`; generated wrapper constructors and `*_FUNCTION_PTR` objects
