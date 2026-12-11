@@ -43,6 +43,7 @@ set(NATIVE_TEST_SOURCES
         # The old Sound Driver, driven through its mixer entry point.
         sound_legacy.cpp
         prefs_config_names.cpp
+        tickspin.cpp
         sane.cpp
         localvolume_macbinary.cpp
         responsiveness.cpp
