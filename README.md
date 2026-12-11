@@ -1,3 +1,19 @@
+Wasmac
+======
+
+Play classic Macintosh games you own in a web browser, on a phone or a
+computer: **https://pmarreck.github.io/wasmac/**
+
+Wasmac runs Executor 2000 (below) in WebAssembly. Add a disk image of your
+own (an HFS or MFS floppy image such as a `.dsk`, or a DiskCopy 4.2 image).
+It stays in your browser on that device and is never uploaded. The site holds
+no Apple ROM, no Apple System software and no games: Executor reimplements
+the Macintosh Toolbox itself. On an iPhone, "Add to Home Screen" installs it
+for offline play.
+
+See [docs/wasmac.md](docs/wasmac.md) for building, testing and serving it.
+The rest of this file is Executor 2000's own README.
+
 Executor 2000
 =============
 

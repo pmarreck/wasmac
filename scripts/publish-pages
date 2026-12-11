@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Publishes the site to GitHub Pages from the gh-pages branch of origin.
+#
+# It builds .#site with Nix, whose build refuses any player data (disks,
+# archives, ROMs; see scripts/check-public-site.mjs), records exactly those
+# files as the next gh-pages commit, labeled rN-abcdef after the commit they
+# were built from, and pushes it. The first time, it turns Pages on for that
+# branch. Players bring their own disks: the site holds the page, Executor's
+# runtime and icons only.
+#
+# usage: scripts/publish-pages [--dry-run]
+#   --dry-run  build and record the commit locally; push and change nothing
+#
+# For tests: WASMAC_PAGES_SITE names a built site to publish instead of
+# building one, and WASMAC_PAGES_REPO names the GitHub repository (OWNER/NAME)
+# instead of reading it from origin's URL.
+set -euo pipefail
+
+usage='usage: scripts/publish-pages [--dry-run]'
+dry=false
+case $# in
+  0) ;;
+  1) case $1 in
+       --dry-run) dry=true ;;
+       -h|--help) echo "$usage"; exit 0 ;;
+       *) echo "$usage" >&2; exit 2 ;;
+     esac ;;
+  *) echo "$usage" >&2; exit 2 ;;
+esac
+
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "Commit your changes first: the published site must match a commit." >&2
+  exit 1
+fi
+top=$(git rev-parse --show-toplevel)
+cd "$top"
+rev=$(git rev-parse HEAD)
+label="r$(git rev-list --count HEAD)-${rev:0:6}"
+
+repo=${WASMAC_PAGES_REPO:-}
+if [ -z "$repo" ]; then
+  url=$(git remote get-url origin)
+  repo=$(sed -nE 's#^(https://|git@|ssh://git@)github\.com[:/]([^/]+/[^/]+)$#\2#p' <<<"${url%.git}")
+  if [ -z "$repo" ]; then echo "origin ($url) is not a GitHub repository." >&2; exit 1; fi
+fi
+
+site=${WASMAC_PAGES_SITE:-}
+if [ -z "$site" ]; then
+  site=$(nix build .#site --no-link --print-out-paths)
+fi
+if [ ! -f "$site/index.html" ] || [ ! -f "$site/executor.wasm" ]; then
+  echo "$site is not a built Wasmac site." >&2; exit 1
+fi
+
+# The tree: the site's files read where they are (no copy), plus .nojekyll so
+# Pages serves them as they are. -f, so no ignore rule can drop a file.
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+gitdir=$(git rev-parse --absolute-git-dir)
+export GIT_INDEX_FILE="$scratch/index"
+git --git-dir="$gitdir" --work-tree="$site" -C "$site" add -A -f .
+blank=$(git hash-object -w --stdin </dev/null)
+git update-index --add --cacheinfo "100644,$blank,.nojekyll"
+tree=$(git write-tree)
+unset GIT_INDEX_FILE
+files=$(find "$site" -type f | wc -l)
+recorded=$(git ls-tree -r --name-only "$tree" | wc -l)
+if [ "$recorded" -ne $((files + 1)) ]; then
+  echo "Recorded $recorded files for a site of $files (plus .nojekyll)." >&2; exit 1
+fi
+
+parent=
+if git ls-remote --exit-code origin refs/heads/gh-pages >/dev/null 2>&1; then
+  git fetch -q origin refs/heads/gh-pages
+  parent=$(git rev-parse FETCH_HEAD)
+fi
+if [ -n "$parent" ] && [ "$(git rev-parse "$parent^{tree}")" = "$tree" ]; then
+  echo "This site ($label) is already published."
+  exit 0
+fi
+commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "Site $label" \
+  -m "Built with nix build .#site from $rev.")
+echo "Site $label: $recorded files, commit $commit"
+if [ "$dry" = true ]; then
+  echo "Dry run: nothing pushed."
+  exit 0
+fi
+
+git push -q origin "$commit:refs/heads/gh-pages"
+git update-ref refs/heads/gh-pages "$commit"
+if ! page=$(gh api "repos/$repo/pages" --jq .html_url 2>/dev/null); then
+  gh api -X POST "repos/$repo/pages" -f 'source[branch]=gh-pages' -f 'source[path]=/' >/dev/null
+  page=$(gh api "repos/$repo/pages" --jq .html_url)
+fi
+echo "Published to $page (GitHub may take a minute to update it)."

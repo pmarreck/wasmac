@@ -236,9 +236,13 @@
           '';
         };
         # The page: web/ with the runtime, icons and the service worker's
-        # list of files (scripts/package-site.mjs).
+        # list of files (scripts/package-site.mjs).  It is published on the
+        # web, so the build fails if it holds any player data: a file the
+        # page would take as a disk, or one named like a disk, archive or
+        # ROM (scripts/check-public-site.mjs).
         site = pkgs.runCommand "wasmac-site" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
           node ${./scripts/package-site.mjs} "$out" ${browserRuntime} ${./web}
+          node ${./scripts/check-public-site.mjs} "$out"
         '';
 
         # Redistributable disks for tests, made with executor-tool mkdisk:
@@ -410,8 +414,8 @@
 
           # The page's modules and the static server, under Node: the
           # pointer modes (web/pointer.mjs), which files are disks and the
-          # volume each yields (web/library.mjs), and the server's types,
-          # doubled slashes and refusals.
+          # volume each yields (web/library.mjs), the public site's check for
+          # player data, and the server's types, doubled slashes and refusals.
           page-units = let
             src = pkgs.lib.fileset.toSource {
               root = ./.;
@@ -419,13 +423,28 @@
                 ./tests/static-server.check.mjs ./scripts/static-server.mjs
                 ./tests/pointer.check.mjs ./web/pointer.mjs
                 ./tests/library.check.mjs ./web/library.mjs
+                ./tests/check-public-site.check.mjs ./scripts/check-public-site.mjs
               ];
             };
           in pkgs.runCommand "wasmac-page-units" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"
             node --test ${src}/tests/static-server.check.mjs ${src}/tests/pointer.check.mjs \
-              ${src}/tests/library.check.mjs
+              ${src}/tests/library.check.mjs ${src}/tests/check-public-site.check.mjs
+            touch "$out"
+          '';
+
+          # The GitHub Pages publisher (shellcheck, then a scratch repository
+          # whose origin is a local bare one, with a fake gh): it publishes
+          # exactly the site, labeled with its build revision, as the next
+          # gh-pages commit, and a dry run or a dirty checkout pushes nothing.
+          publish-pages = pkgs.runCommand "wasmac-publish-pages-check" {
+            nativeBuildInputs = [ pkgs.nodejs pkgs.git pkgs.shellcheck ];
+          } ''
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME"
+            shellcheck ${./scripts/publish-pages}
+            PUBLISH_PAGES=${./scripts/publish-pages} node --test ${./tests/publish-pages.check.mjs}
             touch "$out"
           '';
 

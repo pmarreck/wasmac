@@ -91,3 +91,19 @@ folder is only served to devices on your tailnet. It is never part of the
 site build, and it shows nothing offline. Disks already on the device are not
 listed. To offer a different folder, pass it after the site:
 `nix run .#serve-tailnet -- SITE FOLDER`.
+
+## Publishing to GitHub Pages
+
+```
+scripts/publish-pages             # build the site and publish it
+scripts/publish-pages --dry-run   # build and record it locally; push nothing
+```
+
+builds `.#site`, records exactly its files as the next commit of the
+`gh-pages` branch (labeled `rN-abcdef` after the commit it was built from)
+and pushes it to origin, turning Pages on for that branch the first time.
+Commit your changes first; it refuses a checkout with uncommitted changes.
+The site build itself fails if the site holds anything a player brings: a
+file the page would accept as a disk, or one named like a disk image,
+archive or ROM (`scripts/check-public-site.mjs`). `checks.publish-pages`
+tests the publisher against a local bare repository and a fake `gh`.
