@@ -3,6 +3,7 @@
  * the buffers instead (sound/soundIMVI.cpp). */
 
 #include "gtest/gtest.h"
+#include "recording_sound.h"
 
 #include <base/cpu.h>
 #include <base/mactype.h>
@@ -19,43 +20,6 @@ using namespace Executor;
 
 namespace
 {
-constexpr uint8_t silence = 0x80;
-constexpr int hunger = 512;
-
-/* A driver that mixes only when a test asks, keeping every sample. */
-class RecordingSound : public SoundDriver
-{
-public:
-    bool sound_init() override { return true; }
-    void sound_shutdown() override {}
-    bool sound_works() override { return true; }
-    bool sound_silent() override { return false; }
-    void sound_go() override {}
-    void sound_stop() override {}
-    HungerInfo HungerStart() override
-    {
-        HungerInfo info;
-        info.buf = buffer;
-        info.bufsize = hunger;
-        info.rate = 22255;
-        info.t2 = time;
-        info.t3 = time + hunger;
-        return info;
-    }
-    void HungerFinish() override
-    {
-        played.insert(played.end(), buffer, buffer + hunger);
-        std::fill_n(buffer, hunger, silence);
-        time += hunger;
-    }
-
-    uint8_t buffer[hunger];
-    snd_time time = 0;
-    std::vector<uint8_t> played;
-
-    RecordingSound() { std::fill_n(buffer, hunger, silence); }
-};
-
 class DoubleBuffer : public testing::Test
 {
 protected:
@@ -124,14 +88,7 @@ protected:
         return code;
     }
 
-    /* The length of the run of `level` starting at `from`. */
-    size_t run(size_t from, uint8_t level)
-    {
-        size_t n = 0;
-        while(from + n < driver.played.size() && driver.played[from + n] == level)
-            n++;
-        return n;
-    }
+    size_t run(size_t from, uint8_t level) { return driver.run(from, level); }
 };
 }
 

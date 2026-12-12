@@ -41,11 +41,28 @@ died. FillC* now draws nothing for a nil handle, with a warning. Tests:
 After Continue the game runs in color: title, instructions and its demo
 (waves 1 and 2) look right natively at 640 x 480, 256 colors.
 
-Still open: the alert itself (the Slot Manager has no video card to
-describe) and Crystal Quest's sound, which makes no Sound Manager or
-Sound Driver write calls in the demo (it sets a level on the Sound Driver
-and installs a vertical-blank task, likely writing to the hardware sound
-buffer).
+Still open: the alert itself. The routine at CODE 1 0x712e reads the
+main device's slot (gdRefNum's DCE, dCtlSlot), asks `SNextTypeSRsrc` for
+a display sResource (catDisplay, typeVideo, drSwApple), then for modes
+0x80 to 0x97 `SFindStruct` and `SGetBlock` the VPBlock and records each
+indexed mode's depth (vpCmpCount 1, vpPixelSize = vpCmpSize). The
+routine at 0x7200 compares the wanted mode with the device's gdMode and
+switches only when they differ. A Slot Manager that describes a card
+whose 8-bit mode is the current gdMode would let it skip the switch.
+
+### Its sound: the Macintosh Plus sound buffer
+
+Crystal Quest makes no Sound Manager or Sound Driver write calls. Its
+VBL task (at 0x8b6fa in the run traced) writes 8-bit samples with
+`movep.w` into the even bytes at `SoundBase`: 172 words from offset 0x34
+(samples 26 to 369), then 13 words from the start (samples 0 to 25), so
+the frame starts where the machine's read pointer is when VBL tasks
+run. Executor allocated the buffer but never played it.
+`src/sound/hardwarebuffer.cpp` now takes the 370 samples after each
+tick's VBL tasks, from sample 26 around, skips silent frames, and plays
+them through the mixer at 22254.54 Hz. In Chromium the demo (D at the
+instructions) played 175 non-silent buffers with none dropped; before,
+nothing could reach the mixer.
 
 ## EV Override and Maelstrom: double-buffered sound
 

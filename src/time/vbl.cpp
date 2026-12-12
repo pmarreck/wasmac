@@ -18,6 +18,7 @@
 #include <rsys/hook.h>
 
 #include <sound/soundopts.h>
+#include <sound/hardwarebuffer.h>
 #include <prefs/prefs.h>
 #include <base/cpu.h>
 #include <base/traps.impl.h>
@@ -109,6 +110,9 @@ void Executor::ROMlib_tick_tasks(ULONGINT ticks_elapsed)
                 Dequeue((QElemPtr)vp, &LM(VBLQueue));
         }
     }
+
+    /* The machine plays the sound buffer as the VBL tasks left it. */
+    hardware_buffer_tick();
 }
 
 static void C_ROMlib_vcatch()

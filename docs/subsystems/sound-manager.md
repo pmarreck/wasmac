@@ -59,6 +59,8 @@ true, `SndNewChannel` and all playback traps return without doing anything.
 | `src/sound/soundfake.cpp` | Silent no-op driver |
 | `src/sound/snth5.cpp` | Sampled sound synthesiser (unit 5) |
 | `src/sound/soundIMVI.cpp` | Sound Manager IM VI additions |
+| `src/sound/legacydriver.cpp` | The old Sound Driver's free-form writes (refNum -4) |
+| `src/sound/hardwarebuffer.cpp` | The Macintosh Plus sound buffer at `SoundBase` |
 | `src/sound/soundopts.h` | `snd_time` typedef, sample rate types |
 | `src/config/sound/linux/` | ALSA back-end |
 
@@ -129,3 +131,35 @@ Tests: `tests/sound_legacy.cpp` drives the mixer entry point directly.
 
 Shufflepuck Café 1.0 writes free-form records at `count` 0.5 (11127 Hz), about
 59 KB each, asynchronously.
+
+## The Macintosh Plus sound buffer (`SoundBase`)
+
+The Macintosh 128K, 512K and Plus play a 370-sample buffer, one sample per
+scanline, from the even bytes of the 740 at `SoundBase`: a frame's worth
+each tick, 22254.54 Hz. Some programs fill it themselves from a VBL task
+instead of using the Sound Driver; Crystal Quest 2.2c writes samples 26 to
+369 and then 0 to 25 each tick. `src/sound/hardwarebuffer.cpp` plays it:
+
+- Each tick, after the VBL tasks (`ROMlib_tick_tasks`), the 370 samples are
+  taken from sample 26 on and around, and queued unless they are all
+  silence (0x80). At most four frames wait; older ones are dropped.
+- The mixer plays queued frames one after another, after the Sound
+  Manager's channels and the Sound Driver's writes, with sound on only.
+- Sample 26 is where Crystal Quest expects the machine's read pointer when
+  VBL tasks run; it is an inference from that program, not from hardware
+  documentation.
+
+Tests: `tests/sound_hardware_buffer.cpp`.
+
+## Double buffers and pretend mode
+
+`SndPlayDoubleBuffer` plays through the mixer (`do_current_db`) with sound
+on. A sample rate of 0 plays at 22254.54 Hz: EV Override passes 0 for "the
+output's rate" when the Sound Manager is older than 3.1. In pretend mode
+(native front ends without an audio driver) nothing plays: a Time Manager
+task times the buffers and calls the program's `doubleBack` routine.
+Pretend mode gives a program a channel record when it asks for one, and
+disposing of the channel stops the timing of its double buffer before the
+program frees the buffers.
+
+Tests: `tests/sound_doublebuffer.cpp`.

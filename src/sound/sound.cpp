@@ -6,6 +6,7 @@
 
 #include <base/common.h>
 #include <sound/legacydriver.h>
+#include <sound/hardwarebuffer.h>
 #include <sound/soundmix.h>
 #include <MemoryMgr.h>
 #include <ResourceMgr.h>
@@ -757,6 +758,10 @@ Executor::sound_callback(syn68k_addr_t interrupt_addr, void *unused)
 
     /* The old Sound Driver's free-form writes play after the channels. */
     if(legacy_sound_mix(info))
+        did_something = true;
+
+    /* So does the Macintosh Plus sound buffer, as programs leave it. */
+    if(hardware_buffer_mix(info))
         did_something = true;
 
     //  fprintf (stderr, "about to call sound_hunger_finish\n");
