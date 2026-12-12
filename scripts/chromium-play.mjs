@@ -10,8 +10,9 @@
 //        {"at": seconds, "click": [h, v]}, {"at": seconds, "move": [h, v]},
 //        {"at": seconds, "key": {"code", "key", "keyCode", "modifiers"}}, or
 //        "down" or "up" with a key alone (to hold a modifier, as a keyboard
-//        does, around a key), done as their times pass, each followed a
-//        second later by a saved frame, step-N.png; with steps the mouse
+//        does, around a key), or "eval" with an expression whose value is
+//        printed (to read or reset counters), done as their times pass, each
+//        followed a second later by a saved frame, step-N.png; with steps the mouse
 //        stays where it last clicked or moved instead of sweeping the screen;
 //        WASMAC_PROFILE, "FROM,TO" in seconds, saves a CPU profile of that
 //        span as profile.cpuprofile)
@@ -112,6 +113,9 @@ try {
         await pause(100);
         await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode: keyCode, modifiers });
       }
+      // An expression evaluated in the page, its value printed: to read or
+      // reset counters at a moment of the run.
+      if (step.eval) console.log(`eval at ${t.toFixed(1)} s:`, JSON.stringify(await page.evaluate(step.eval)));
       stepShots.push({ at: t + 1, name: `step-${String(++done).padStart(2, '0')}.png` });
     }
     while (stepShots.length && t >= stepShots[0].at) await capture(stepShots.shift().name);
