@@ -27,6 +27,7 @@ async function site() {
   await writeFile(join(root, 'index.html'), 'page');
   await writeFile(join(root, 'executor.wasm'), 'wasm');
   await writeFile(join(root, 'app.mjs'), 'module');
+  await writeFile(join(root, 'licenses.txt'), 'licenses');
   await mkdir(join(root, 'icons'));
   await writeFile(join(root, 'icons', 'a.png'), 'png');
   await writeFile(join(tmpdir(), 'outside-the-site.txt'), 'secret');
@@ -42,6 +43,7 @@ test('serves files with the types browsers require', async () => {
       ['/app.mjs', 'text/javascript', 'module'],
       ['/icons/a.png', 'image/png', 'png'],
       ['/app.mjs?v=1', 'text/javascript', 'module'],
+      ['/licenses.txt', 'text/plain; charset=utf-8', 'licenses'],
     ]) {
       const res = await get(server.url, path);
       assert.equal(res.status, 200, path);

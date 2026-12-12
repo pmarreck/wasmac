@@ -2,6 +2,8 @@
 // data only: a disk image holding Executor's own 68k Browser application.
 //
 // 1. The page loads without errors and its service worker takes control.
+//    Every file of the site comes with a type a browser can use, so none
+//    is offered as a download.
 // 2. The server offers the disk (scripts/static-server.mjs, `disks`), and
 //    a tap on it under "On this server" stores it on the device. It also
 //    offers a StuffIt archive of the tone application's files, with no
@@ -32,7 +34,7 @@
 //
 // usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK TONE_APP_SIT APPS_DISK OUT_DIR
 
-import { copyFile, mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, readFile, stat, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { basename, join, resolve } from 'node:path';
@@ -169,6 +171,15 @@ try {
   await page.wait(`!!navigator.serviceWorker.controller && document.readyState === 'complete' && !!globalThis.wasmac`,
                   'the service worker controls the loaded page');
   check(true, 'page loads; service worker controls it');
+  const untyped = [];
+  for (const path of await readdir(site, { recursive: true })) {
+    if (!(await stat(join(site, path))).isFile()) continue;
+    const response = await fetch(new URL(path, server.url));
+    await response.arrayBuffer();
+    const type = response.headers.get('content-type') ?? 'application/octet-stream';
+    if (type === 'application/octet-stream') untyped.push(path);
+  }
+  check(untyped.length === 0, `every file of the site has a type${untyped.length ? `, but not ${untyped.join(', ')}` : ''}`);
 
   // 2. Add the disk the server offers.
   const offeredNames = () => page.evaluate(`[...document.querySelectorAll('#offered-disks .add')]

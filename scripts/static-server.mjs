@@ -22,6 +22,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript',
   '.css': 'text/css', '.wasm': 'application/wasm', '.png': 'image/png',
   '.webmanifest': 'application/manifest+json', '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 // [{name, size}] for the regular files directly in `folder`, following

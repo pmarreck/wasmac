@@ -471,7 +471,8 @@
             '';
           });
 
-          # The page in headless Chromium, end to end: add the test disk the
+          # The page in headless Chromium, end to end: check the server
+          # gives every file of the site a type, add the test disk the
           # server offers, and the tone disk it offers in a StuffIt archive,
           # make a disk of the tone application's files from a StuffIt
           # archive the server offers (and later play it and hear it; then a
