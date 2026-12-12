@@ -71,6 +71,10 @@ public:
 
     virtual void mouseButtonEvent(bool down) = 0;
     virtual void mouseMoved(int h, int v) = 0;
+    /* Moves the pointer by (dh, dv) from wherever the Mac has it, within
+     * the screen: for a host mouse the front end has captured, so that a
+     * program that moves the pointer itself keeps it where it put it. */
+    virtual void mouseMovedBy(int dh, int dv) = 0;
     /* deltaX > 0 means wheel right, deltaY > 0 means wheel up.  h/v are the
      * guest pointer coordinates; passing -1 for both means "use the current
      * guest mouse position". */
@@ -82,11 +86,15 @@ public:
     virtual void wake() = 0;
 };
 
+/* `at` moved by (dh, dv), kept on a `width` x `height` screen. */
+Point pointerMovedBy(Point at, int dh, int dv, int width, int height);
+
 class EventSink : public IEventListener
 {
 public:
     virtual void mouseButtonEvent(bool down) override;
     virtual void mouseMoved(int h, int v) override;
+    virtual void mouseMovedBy(int dh, int dv) override;
     virtual void mouseWheelEvent(int deltaX, int deltaY, int h, int v) override;
     virtual void keyboardEvent(bool down, unsigned char mkvkey) override;
     virtual void suspendEvent() override;

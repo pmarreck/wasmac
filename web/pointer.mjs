@@ -9,10 +9,14 @@
 //   onto a paddle need on a phone.
 //
 // A mouse the page has captured (Pointer Lock) uses by(), press() and
-// release() instead: it moves the pointer by its own motion.
+// release() instead: it moves the pointer by its own motion, from wherever
+// the Mac has it, and follow() reports where that is.
 //
 // Positions are in Mac screen pixels. The pointer reports what to do through
-// `send`: { move: [h, v] } and { button: 'down' | 'up', at: [h, v] }.
+// `send`: { move: [h, v] }, { button: 'down' | 'up', at: [h, v] }, and for a
+// captured mouse { by: [dh, dv], to: [h, v] } and buttons with `here: true`
+// (press where the Mac has the pointer; `to` and `at` are where the page
+// expects it to be).
 
 export const MODES = Object.freeze(['direct', 'trackpad']);
 
@@ -22,6 +26,10 @@ export function createPointer({ width, height, send, mode = 'direct', gain = 2, 
   // The finger in contact: where it started, where the Mac pointer was then,
   // and whether it has moved far enough to be a drag.
   let touch = null;
+  // A captured mouse: motion smaller than a pixel, kept for the next, and
+  // the last place the Mac reported the pointer.
+  let rest = [0, 0];
+  let reported = null;
 
   const clamp = ([h, v]) => [Math.max(0, Math.min(width - 1, Math.round(h))),
                              Math.max(0, Math.min(height - 1, Math.round(v)))];
@@ -88,17 +96,33 @@ export function createPointer({ width, height, send, mode = 'direct', gain = 2, 
 
     // A captured mouse (Pointer Lock): it moves the pointer by its own
     // motion, in Mac pixels, and its button presses where the pointer is.
+    // The Mac applies the motion to wherever it has the pointer, so a
+    // program that moves the pointer itself keeps it where it put it.
     by(dh, dv) {
-      moveTo([cursor[0] + dh, cursor[1] + dv]);
+      rest = [rest[0] + dh, rest[1] + dv];
+      const step = rest.map(Math.trunc);
+      rest = [rest[0] - step[0], rest[1] - step[1]];
+      if (!step[0] && !step[1]) return;
+      cursor = clamp([cursor[0] + step[0], cursor[1] + step[1]]);
+      send({ by: step, to: cursor });
     },
     press() {
       touch = { direct: true };
-      send({ button: 'down', at: cursor });
+      send({ button: 'down', at: cursor, here: true });
     },
     release() {
       if (!touch) return;
       touch = null;
-      send({ button: 'up', at: cursor });
+      send({ button: 'up', at: cursor, here: true });
+    },
+    // Where the Mac has the pointer. A change since its last report (the
+    // motion sent has arrived, or a program moved the pointer) becomes the
+    // pointer's place; an unchanged report leaves motion still on its way.
+    follow(point) {
+      const at = clamp(point);
+      if (reported && reported[0] === at[0] && reported[1] === at[1]) return;
+      reported = at;
+      cursor = at;
     },
 
     // The finger left without lifting (a system gesture took over).

@@ -46,6 +46,8 @@ set(NATIVE_TEST_SOURCES
         sound_doublebuffer.cpp
         # The cursor task the tick interrupt runs (JCrsrTask).
         cursor_task.cpp
+        # Relative pointer moves for a captured host mouse.
+        pointer_moves.cpp
         # Which programs the launcher runs (68K yes, PowerPC-only no).
         launch_failure.cpp
         # Animated palette entries; changes the screen's depth.

@@ -1,6 +1,7 @@
 #include "browser.h"
 #include "browser_sound.h"
 
+#include <OSEvent.h>
 #include <file/hostdisk.h>
 #include <prefs/prefs.h>
 #include <sound/sounddriver.h>
@@ -212,6 +213,27 @@ EMSCRIPTEN_KEEPALIVE void wasmac_mouse_button(int down, int h, int v)
 {
     if(instance)
         instance->listener()->mouseButtonEvent(down != 0, h, v);
+}
+
+/* A captured mouse: the page sends its motion, and presses wherever the Mac
+ * has the pointer, so a program that moves the pointer keeps it there. */
+EMSCRIPTEN_KEEPALIVE void wasmac_mouse_by(int dh, int dv)
+{
+    if(instance)
+        instance->listener()->mouseMovedBy(dh, dv);
+}
+
+EMSCRIPTEN_KEEPALIVE void wasmac_mouse_press(int down)
+{
+    if(instance)
+        instance->listener()->mouseButtonEvent(down != 0);
+}
+
+/* Where the Mac has the pointer, as (h << 16) | v, for drawing it. */
+EMSCRIPTEN_KEEPALIVE int wasmac_mouse_location()
+{
+    Point at = LM(MouseLocation);
+    return (int)((uint32_t)(uint16_t)at.h << 16 | (uint16_t)at.v);
 }
 
 EMSCRIPTEN_KEEPALIVE void wasmac_key(int down, int mkvkey)

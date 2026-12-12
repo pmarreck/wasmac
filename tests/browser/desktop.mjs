@@ -162,6 +162,20 @@ try {
     const after = await until(() => page.evaluate(`wasmac.state.mac.pointer.position`),
                               (p) => p[0] !== before[0], 'the pointer moves', 5000).catch(() => before);
     check(after[0] > before[0] && after[1] > before[1], `captured motion moves the Mac's pointer: ${before} to ${after}`);
+    // A program can move the pointer itself (A-10 Attack! centers it when a
+    // flight starts): the page draws it there, and motion goes on from there.
+    const runtimePointer = `(() => { const w = wasmac.state.mac.Module._wasmac_mouse_location();
+                                     return [w >>> 16, w & 0xffff]; })()`;
+    await page.evaluate(`wasmac.state.mac.Module._wasmac_mouse_move(100, 120)`);
+    const warped = await until(() => page.evaluate(`wasmac.state.mac.pointer.position`),
+                               (p) => p[0] === 100 && p[1] === 120, 'the pointer follows the Mac', 5000)
+      .catch(() => null);
+    check(warped !== null, 'the pointer goes where a program moved it');
+    await mouse('mouseMoved', at(300, 200).x + 30, at(300, 200).y + 20, { button: 'none' });
+    const onFrom = await until(() => page.evaluate(runtimePointer), (p) => p[0] !== 100, 'the Mac moves the pointer on',
+                               5000).catch(() => [100, 120]);
+    check(onFrom[0] > 100 && onFrom[0] < 160 && onFrom[1] > 120 && onFrom[1] < 180,
+          `captured motion goes on from where the program put the pointer: ${onFrom}`);
     const keysBefore = await page.evaluate(`wasmac.state.mac.keys.length`);
     await page.evaluate(`document.exitPointerLock()`);  // what the browser's Esc does
     await key('keyDown', 'Escape', 'Escape', 27);

@@ -10,6 +10,7 @@
 #include <time/syncint.h>
 #include "responsiveness.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -48,6 +49,26 @@ void EventSink::mouseMoved(int h, int v)
 {
     runOnEmulatorThread([=]() {
         LM(MouseLocation2) = LM(MTemp) = LM(MouseLocation) = Point{(int16_t)v, (int16_t)h};
+
+        adb_apeiron_hack();
+    });
+}
+
+Point Executor::pointerMovedBy(Point at, int dh, int dv, int width, int height)
+{
+    int h = std::clamp(at.h + dh, 0, std::max(0, width - 1));
+    int v = std::clamp(at.v + dv, 0, std::max(0, height - 1));
+    return Point{ (int16_t)v, (int16_t)h };
+}
+
+void EventSink::mouseMovedBy(int dh, int dv)
+{
+    /* Applied in order with the program's own moves, at a safe point: the
+     * pointer goes on from wherever the program last put it. */
+    runOnEmulatorThread([=]() {
+        Point at = pointerMovedBy(LM(MouseLocation), dh, dv,
+                                  vdriver->width(), vdriver->height());
+        LM(MouseLocation2) = LM(MTemp) = LM(MouseLocation) = at;
 
         adb_apeiron_hack();
     });

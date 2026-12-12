@@ -92,18 +92,42 @@ test('an unknown mode is an error', () => {
   assert.throws(() => { p.mode = 'joystick'; });
 });
 
-test('a captured mouse moves the pointer by its motion and presses where the pointer is', () => {
+test('a captured mouse sends its motion and presses where the Mac has the pointer', () => {
   const sent = [];
   const pointer = createPointer({ width: 512, height: 342, send: (e) => sent.push(e) });
   pointer.by(10, -5);
-  assert.deepEqual(pointer.position, [266, 166]);
+  assert.deepEqual(pointer.position, [266, 166], 'drawn where the motion will take it');
   pointer.press();
   pointer.by(4, 4);
   pointer.release();
-  assert.deepEqual(sent, [{ move: [266, 166] }, { button: 'down', at: [266, 166] },
-                          { move: [270, 170] }, { button: 'up', at: [270, 170] }]);
+  assert.deepEqual(sent, [{ by: [10, -5], to: [266, 166] }, { button: 'down', at: [266, 166], here: true },
+                          { by: [4, 4], to: [270, 170] }, { button: 'up', at: [270, 170], here: true }]);
   pointer.by(-1000, 1000);
   assert.deepEqual(pointer.position, [0, 341], 'kept on the screen');
   pointer.release();
   assert.equal(sent.at(-1).button, undefined, 'no release without a press');
+});
+
+test('a captured mouse keeps the fractions of its motion', () => {
+  const sent = [];
+  const pointer = createPointer({ width: 512, height: 342, send: (e) => sent.push(e) });
+  pointer.by(0.4, -0.4);
+  assert.deepEqual(sent, [], 'less than a pixel sends nothing yet');
+  pointer.by(0.4, -0.4);
+  pointer.by(0.4, -0.4);
+  assert.deepEqual(sent, [{ by: [1, -1], to: [257, 170] }]);
+});
+
+test('the pointer goes where the Mac moved it, and moves on from there', () => {
+  const sent = [];
+  const pointer = createPointer({ width: 512, height: 342, send: (e) => sent.push(e) });
+  pointer.follow([256, 171]);
+  pointer.by(10, 0);
+  pointer.follow([256, 171]);
+  assert.deepEqual(pointer.position, [266, 171], 'an unchanged report leaves motion not yet applied');
+  pointer.follow([266, 171]);
+  pointer.follow([100, 50]);
+  assert.deepEqual(pointer.position, [100, 50], 'a program moved the pointer (as A-10 Attack! does)');
+  pointer.by(3, 4);
+  assert.deepEqual(sent.at(-1), { by: [3, 4], to: [103, 54] });
 });

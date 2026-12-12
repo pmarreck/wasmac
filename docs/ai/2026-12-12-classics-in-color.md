@@ -75,3 +75,12 @@ flag never cleared. The tick interrupt (`ROMlib_vcatch`, time/vbl.cpp) now
 runs the cursor task before the VBL queue, skipping Executor's own bare
 RTS. A-10 then reaches its cockpit on the runway, with the pointer moved to
 the screen's center. Test: `CursorTask.runsTheInstalledTaskEachTick`.
+
+In the browser a captured mouse sent absolute positions that the page
+tracked itself, so its next motion undid such a move. Now the page sends
+the motion and the runtime applies it to wherever the Mac has the pointer
+(`wasmac_mouse_by`), at the same safe point as the program's own moves;
+presses land there (`wasmac_mouse_press`), and the page draws the cursor
+where the runtime reports it (`wasmac_mouse_location`). The desktop page
+test moves the pointer through the runtime, as a program would, and checks
+that the drawn pointer follows and that motion goes on from there.

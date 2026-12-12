@@ -118,6 +118,12 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
       Object.assign(cursor, { serial: now.serial, image: cursorImage(paint), invert: cursorImage(invert),
                               hotspot: now.hotspot, visible: now.visible, damaged: true });
     }
+    // A captured mouse's motion is applied by the Mac, which may also move
+    // the pointer itself: draw it where the Mac has it.
+    if (captured() && Module._wasmac_mouse_location) {
+      const where = Module._wasmac_mouse_location();
+      pointer.follow([where >>> 16, where & 0xffff]);
+    }
     const at = cursorOrigin(pointer.position, cursor.hotspot);
     if (!cursor.damaged && cursor.drawnAt?.[0] === at[0] && cursor.drawnAt?.[1] === at[1]) return;
     if (cursor.drawnAt && image)
@@ -149,14 +155,15 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
   function pumpButtons() {
     clearTimeout(buttonTimer);
     while (buttons.length) {
-      const { down, at: [h, v] } = buttons[0];
+      const { down, here, at: [h, v] } = buttons[0];
       const wait = down ? 0 : MIN_PRESS_MS - (performance.now() - pressAt);
       if (changeYields < 1 || wait > 0) {
         buttonTimer = setTimeout(pumpButtons, Math.max(wait, 8));
         return;
       }
       buttons.shift();
-      Module._wasmac_mouse_button(down ? 1 : 0, h, v);
+      if (here && Module._wasmac_mouse_press) Module._wasmac_mouse_press(down ? 1 : 0);
+      else Module._wasmac_mouse_button(down ? 1 : 0, h, v);
       changeYields = 0;
       if (down) pressAt = performance.now();
       nudge();
@@ -169,8 +176,12 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
       if (event.move) {
         Module._wasmac_mouse_move(...event.move);
         nudge();
+      } else if (event.by) {
+        if (Module._wasmac_mouse_by) Module._wasmac_mouse_by(...event.by);
+        else Module._wasmac_mouse_move(...event.to);
+        nudge();
       } else {
-        buttons.push({ down: event.button === 'down', at: event.at });
+        buttons.push({ down: event.button === 'down', here: event.here, at: event.at });
         pumpButtons();
       }
     },
