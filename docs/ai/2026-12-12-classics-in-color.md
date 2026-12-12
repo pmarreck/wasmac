@@ -146,3 +146,24 @@ virtual memory: holding and locking succeed and do nothing, GetPhysical
 maps a range to itself. Natively, at 640 x 480 in 256 colors, the game
 then makes 66 such calls in its first 40 seconds and reaches its first
 scene, the prince on the palace roof, in full color.
+
+## Out of This World: the intro's lines, and how play starts
+
+The thin lines noted in the intro are the game's own animations. The red
+line through Lester is the ID scanner's beam: captured once a second, it
+moves (diagonal across his chest, then vertical at another place) and the
+monitor then shows his body and head scans. The yellow line outside the
+building is the door opening, a dark slit that widens into a bar of
+light. The dotted lines on the lab's displays are part of their art.
+
+The intro loops as an attract mode, ignoring keys and clicks. Play
+starts from File > New Game (Command-N); the menu also has Continue old
+game, Restart and Quit, and Options has Pause, Sound, Use Gravis Mouse
+Stick, Demo Only and Hide Background. New Game plays the accident and
+then shows "PRESS SHIFT TO CONTINUE" with the level's access code. The
+game polls the keyboard (`GetKeys`), so a native control-socket key needs
+to be held (keydown, then keyup some hundreds of milliseconds later).
+Keys, from the walkthrough on the disk: arrows or keypad 8, 5, 4, 6 move,
+up jumps, Shift, Control or Option is the action button. Launch the game
+as `out_of_this_world:Out of this World-1.03:Out of this World™ 1.0.3`
+(the update folder holds patchers) and answer its window size dialog.
