@@ -84,3 +84,17 @@ presses land there (`wasmac_mouse_press`), and the page draws the cursor
 where the runtime reports it (`wasmac_mouse_location`). The desktop page
 test moves the pointer through the runtime, as a program would, and checks
 that the drawn pointer follows and that motion goes on from there.
+
+## Hellcats: pretend sound's channels
+
+Native front ends without an audio driver run the Sound Manager in pretend
+mode, where nothing plays. There SndNewChannel left a program's nil channel
+pointer nil, so SndDisposeChannel(nil) answered badChannel and cleaned up
+nothing, while pretend mode's Time Manager task kept timing the double
+buffer. Hellcats starts a mission by playing on a channel, disposing of it
+and freeing the buffers, so the next tick read a freed buffer pointer and
+Executor crashed (found under gdb: `start_playing`, chanp 0). Pretend mode
+now makes a channel record when asked for one, and disposing of a channel
+stops the timing of its double buffer. Tests:
+`DoubleBuffer.pretendModeMakesAChannel` and
+`DoubleBuffer.pretendModeStopsWhenItsChannelIsDisposed`.
