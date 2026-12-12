@@ -167,3 +167,23 @@ Keys, from the walkthrough on the disk: arrows or keypad 8, 5, 4, 6 move,
 up jumps, Shift, Control or Option is the action button. Launch the game
 as `out_of_this_world:Out of this World-1.03:Out of this World™ 1.0.3`
 (the update folder holds patchers) and answer its window size dialog.
+
+After Shift, level 1 opens with Lester sinking in a pool: the dark blue
+scene with the bright line at the top is underwater, the line the
+surface. Up must be held within a few seconds to swim out; otherwise
+the tentacles take him and the access code screen comes back, which
+looks like the game repeating a scene. Held Up lands him on the alien
+landscape, where the beast appears and the arrows walk him both ways.
+That works natively and in Chromium (1371 sound buffers, none dropped).
+On Linux the page's Command key is Alt, so New Game is Alt-N there, with
+Alt held as a keyboard does around the N.
+
+The time from New Game to the code screen, about 10 s, is the same in
+the browser as natively, with real-time sound or pretend sound. The
+accident sequence also ends with Lester materializing underwater, so
+it and the start of level 1 look alike: an earlier reading of a scene
+frozen for 30 s in Chromium was two shots of different moments, the
+code screen between them. In the browser the time between frames goes
+almost all to TickCount's spin sleep (recorded per caller with a local
+copy of the page that logs each yield), the game pacing itself at a
+frame every 4 ticks.
