@@ -14,8 +14,10 @@
 //    of keys, so its letters) sends one press and one release per tap, and
 //    holds two keys under two fingers. Arrows, chosen on the back of the
 //    screen, put the arrow keys at the left and Shift at the right.
-// 5. Offline, the page reloads from its service worker, shows nothing
-//    "On this server", and plays the stored disk again.
+// 5. While the server has yet to say what it offers, the shelf already
+//    lists the disks on the device. Offline, the page reloads from its
+//    service worker, shows nothing "On this server", and plays the stored
+//    disk again.
 // 6. A tap plays the tone disk (scripts/make-tone-app.mjs), imported as a
 //    DiskCopy 4.2 image with tag data inside a zip, through the page's file
 //    input: the page finds it, stores the raw volume, the application
@@ -293,7 +295,21 @@ try {
         && upTap === JSON.stringify(['+126', '-126']) && shiftTap === JSON.stringify(['+56', '-56']),
         `the arrows key pad: ${JSON.stringify(layout)}, Up ${upTap}, Shift ${shiftTap}`);
 
-  // 5. Offline: reload from the service worker and play the stored disk.
+  // 5. Hold the page's request for what the server offers, as a slow
+  // network would, and look for the stored disk on the shelf meanwhile.
+  const held = [];
+  const stopHearing = page.on('Fetch.requestPaused', ({ requestId }) => held.push(requestId));
+  await page.cdp('Fetch.enable', { patterns: [{ urlPattern: '*disks/index.json*' }] });
+  await page.navigate(server.url);
+  await until(() => held.length, (n) => n > 0, 'the page asks what the server offers', 30000);
+  const listedWhileHeld = await page.wait(`document.querySelector('#disks .play') !== null`,
+                                          'the stored disk is listed', 10000).then(() => true, () => false);
+  for (const requestId of held) await page.cdp('Fetch.continueRequest', { requestId });
+  stopHearing();
+  await page.cdp('Fetch.disable');
+  check(listedWhileHeld, 'the shelf lists the stored disk before the server says what it offers');
+
+  // Offline: reload from the service worker and play the stored disk.
   await page.cdp('Network.emulateNetworkConditions',
                  { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
   await page.navigate(server.url);

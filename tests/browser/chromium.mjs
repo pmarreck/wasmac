@@ -37,6 +37,7 @@ export async function launchChromium({executable=process.env.CHROMIUM,flags=[],w
   const errors=[];
   let chunks='', sequence=0;
   const pending=new Map();
+  const listeners=new Set();  // {method,sessionId,handler}: events a page asked to hear
   function failPending(error){
     for(const waiter of pending.values()){clearTimeout(waiter.timeout);waiter.reject(new Error(error.message+'\n'+stderr));}
     pending.clear();
@@ -57,6 +58,7 @@ export async function launchChromium({executable=process.env.CHROMIUM,flags=[],w
         else waiter.resolve(message.result);
       }
       if (message.method==='Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description);
+      for(const l of listeners) if(l.method===message.method&&l.sessionId===message.sessionId) l.handler(message.params);
     }
   });
   function send(method,params={},sessionId) {
@@ -88,7 +90,14 @@ export async function launchChromium({executable=process.env.CHROMIUM,flags=[],w
       return reply.result.value;
     };
     const wait=(expression,name,ms)=>until(()=>evaluate(expression),Boolean,name,ms);
-    return {cdp,evaluate,wait,navigate:href=>cdp('Page.navigate',{url:href})};
+    // Calls `handler` with each event `method` this page sends; returns a
+    // function that stops it.
+    const on=(method,handler)=>{
+      const l={method,sessionId,handler};
+      listeners.add(l);
+      return ()=>listeners.delete(l);
+    };
+    return {cdp,evaluate,wait,on,navigate:href=>cdp('Page.navigate',{url:href})};
   }
   async function close() {
     await send('Browser.close').catch(()=>{});

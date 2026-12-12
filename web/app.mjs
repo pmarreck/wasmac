@@ -67,17 +67,16 @@ async function copyOffered(name, button) {
 }
 
 // Each call draws the shelf from scratch once its data is in, and only the
-// latest call draws, so calls that overlap cannot list a disk twice.
+// latest call draws, so calls that overlap cannot list a disk twice. The
+// disks on the device go up as soon as they are read: a server slow to say
+// what it offers (or a network that never answers) holds back only its own
+// section.
 let shelfDrawing = 0;
 async function showShelf() {
   const mine = ++shelfDrawing;
+  const offering = fetchOffered();
   const disks = await listDisks();
-  const offered = await fetchOffered();
   if (mine !== shelfDrawing) return;
-  const onDevice = new Set(disks.map((disk) => disk.name));
-  offeredList.replaceChildren(...offered.filter(({ name }) => !onDevice.has(name))
-    .map(({ name }) => offeredTile({ name, onAdd: (button) => copyOffered(name, button) })));
-  offeredSection.hidden = offeredList.children.length === 0;
   for (const tile of list.querySelectorAll('.tile:not(.import)')) tile.remove();
   const importTile = list.querySelector('.import');
   for (const disk of disks)
@@ -88,6 +87,12 @@ async function showShelf() {
       onOptions: () => showDiskOptions(disk.name),
     }));
   empty.hidden = disks.length > 0;
+  const offered = await offering;
+  if (mine !== shelfDrawing) return;
+  const onDevice = new Set(disks.map((disk) => disk.name));
+  offeredList.replaceChildren(...offered.filter(({ name }) => !onDevice.has(name))
+    .map(({ name }) => offeredTile({ name, onAdd: (button) => copyOffered(name, button) })));
+  offeredSection.hidden = offeredList.children.length === 0;
 }
 
 file.addEventListener('change', async () => {
