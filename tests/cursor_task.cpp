@@ -1,6 +1,6 @@
-/* The cursor task (JCrsrTask), which the tick interrupt runs as a Mac's
- * vertical retrace interrupt does (time/vbl.cpp).  A-10 Attack! installs
- * one to move the pointer and waits until it has run. */
+/* The cursor task (JCrsrTask), which each tick runs as a Mac's vertical
+ * retrace interrupt does (time/vbl.cpp).  A-10 Attack! installs one to
+ * move the pointer and waits until it has run. */
 
 #include "gtest/gtest.h"
 
@@ -44,19 +44,19 @@ protected:
 };
 }
 
-TEST_F(CursorTask, runsTheInstalledTaskEachTick)
+TEST_F(CursorTask, eachTickRunsTheInstalledTask)
 {
     LM(JCrsrTask) = (ProcPtr)code;
 
-    ROMlib_cursor_task();
-    ROMlib_cursor_task();
+    ROMlib_tick_tasks(1);
+    ROMlib_tick_tasks(1);
 
     EXPECT_EQ(2, *calls);
 }
 
 TEST_F(CursorTask, executorsOwnTaskDoesNothing)
 {
-    ROMlib_cursor_task();
+    ROMlib_tick_tasks(1);
 
     EXPECT_EQ(0, *calls);
 }
