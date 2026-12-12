@@ -7,11 +7,12 @@
 //        (WASMAC_QUERY, such as screen=640x480&depth=8, goes on the page's address;
 //        WASMAC_APP, a program's path on the disk, answers the page when it
 //        asks which of several to run; WASMAC_STEPS, as JSON, is a list of
-//        {"at": seconds, "click": [h, v]}, {"at": seconds, "move": [h, v]} or
-//        {"at": seconds, "key": {"code", "key", "keyCode", "modifiers"}}, done
-//        as their times pass, each followed a second later by a saved frame,
-//        step-N.png; with steps the mouse stays where it last clicked or
-//        moved instead of sweeping the screen)
+//        {"at": seconds, "click": [h, v]}, {"at": seconds, "move": [h, v]},
+//        {"at": seconds, "key": {"code", "key", "keyCode", "modifiers"}}, or
+//        "down" or "up" with a key alone (to hold a modifier, as a keyboard
+//        does, around a key), done as their times pass, each followed a
+//        second later by a saved frame, step-N.png; with steps the mouse
+//        stays where it last clicked or moved instead of sweeping the screen)
 
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -92,6 +93,13 @@ try {
       if (step.move) {
         const [h, v] = step.move;
         await mouse('mouseMoved', h, v);
+      }
+      // A key going down or up alone: a held modifier sends its own events
+      // first, as a keyboard does, and the page maps those.
+      for (const [type, k] of [['keyDown', step.down], ['keyUp', step.up]]) {
+        if (!k) continue;
+        const { code, key, keyCode, modifiers = 0 } = k;
+        await page.cdp('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: keyCode, modifiers });
       }
       if (step.key) {
         // modifiers is CDP's bit mask: 1 Alt, 2 Control, 4 Meta, 8 Shift.
