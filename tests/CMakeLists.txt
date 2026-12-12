@@ -42,6 +42,8 @@ set(NATIVE_TEST_SOURCES
         diskimageapp.cpp
         # The old Sound Driver, driven through its mixer entry point.
         sound_legacy.cpp
+        # SndPlayDoubleBuffer through the mixer and in pretend mode.
+        sound_doublebuffer.cpp
         # Which programs the launcher runs (68K yes, PowerPC-only no).
         launch_failure.cpp
         # Animated palette entries; changes the screen's depth.
