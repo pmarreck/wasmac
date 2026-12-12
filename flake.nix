@@ -546,6 +546,7 @@
                 ./tests/keys.check.mjs ./web/keys.mjs
                 ./tests/cursor.check.mjs ./web/cursor.mjs
                 ./tests/backup.check.mjs ./web/backup.mjs
+                ./tests/keypad.check.mjs ./web/keypad.mjs
               ];
             };
           in pkgs.runCommand "wasmac-page-units" {
@@ -560,7 +561,8 @@
               ${src}/tests/archive.check.mjs ${src}/tests/keyboard.check.mjs \
               ${src}/tests/prefs.check.mjs ${src}/tests/appledouble.check.mjs \
               ${src}/tests/diskbuild.check.mjs ${src}/tests/volume.check.mjs \
-              ${src}/tests/keys.check.mjs ${src}/tests/cursor.check.mjs ${src}/tests/backup.check.mjs
+              ${src}/tests/keys.check.mjs ${src}/tests/cursor.check.mjs ${src}/tests/backup.check.mjs \
+              ${src}/tests/keypad.check.mjs
             touch "$out"
           '';
 

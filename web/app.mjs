@@ -259,13 +259,15 @@ $('remove-disk').addEventListener('click', async () => {
 // key pad or touch settings.
 const touchDevice = matchMedia('(pointer: coarse)').matches;
 
-// The key pad gets a column of its own at the left; the screen centers in
-// the rest, so no key covers the game.
-function showKeypad(shown) {
+// The key pad (prefs.keypad: 'off' or a web/keypad.mjs layout) gets a
+// column of its own at the left, and one at the right for a layout with a
+// right group; the screen centers in the rest, so no key covers the game.
+function showKeypad(layout) {
   state.keypad?.remove();
-  state.keypad = shown && touchDevice && state.mac
-    ? createKeypad({ parent: stage, keyboard: state.mac.keyboard }) : null;
+  state.keypad = layout !== 'off' && touchDevice && state.mac
+    ? createKeypad({ parent: stage, keyboard: state.mac.keyboard, layout }) : null;
   stage.classList.toggle('with-keypad', !!state.keypad);
+  stage.classList.toggle('with-keypad-right', !!state.keypad?.right);
 }
 
 async function play(name) {

@@ -10,8 +10,10 @@
 // 3. Playing it launches the application from the disk: the screen draws.
 // 4. A click on the menu bar opens a menu: input reaches the guest. Then
 //    Command-N from a hardware keyboard opens the Browser's New Folder
-//    dialog, and the on-screen key pad (switched on) sends one press and
-//    one release per tap, and holds two keys under two fingers.
+//    dialog, and the on-screen key pad (switched on before it had a choice
+//    of keys, so its letters) sends one press and one release per tap, and
+//    holds two keys under two fingers. Arrows, chosen on the back of the
+//    screen, put the arrow keys at the left and Shift at the right.
 // 5. Offline, the page reloads from its service worker, shows nothing
 //    "On this server", and plays the stored disk again.
 // 6. A tap plays the tone disk (scripts/make-tone-app.mjs), imported as a
@@ -257,10 +259,39 @@ try {
   const backShown = await page.evaluate(`wasmac.state.phase === 'paused'
     && document.getElementById('card').classList.contains('flipped') && !document.getElementById('back').inert`);
   await capture('paused.png');
+  await page.evaluate(`document.querySelector('#back-device input[value="arrows"]').click()`);
   await page.evaluate(`document.getElementById('resume').click()`);
   const going = await until(yields, (n) => n > stillAt + 10, 'the Mac runs again', 10000).then(() => true, () => false);
   check(backShown && stillAt === pausedAt && going && await page.evaluate(`wasmac.state.phase`) === 'playing',
         `the flip pauses the Mac (${pausedAt} then ${stillAt} yields) and Resume restarts it`);
+
+  // 4e. The arrows chosen while paused: arrows at the left, Shift at the
+  // right of the screen, each tap one press and one release. Measured once
+  // the screen has turned back over (its card's transform is gone).
+  await page.wait(`getComputedStyle(document.getElementById('card')).transform === 'none'`,
+                  'the screen has turned back over', 10000);
+  const layout = await page.evaluate(`(() => {
+    const span = (r) => r ? [Math.round(r.left), Math.round(r.right)] : null;
+    const at = (name) => span(document.querySelector('.pad-key[data-code="' + name + '"]')?.getBoundingClientRect());
+    return { screen: span(document.getElementById('screen').getBoundingClientRect()), width: innerWidth,
+             letters: !!at('KeyQ'), up: at('ArrowUp'), shift: at('ShiftLeft'), saved: localStorage.getItem('wasmac.keypad') };
+  })()`);
+  const sides = !layout.letters && !!layout.up && !!layout.shift
+    && layout.up[1] <= layout.screen[0] && layout.shift[0] >= layout.screen[1];
+  // The whole page, pads and all, for a person to look at.
+  const pageShot = await page.cdp('Page.captureScreenshot', { format: 'png' });
+  await writeFile(join(out, 'arrows-page.png'), Buffer.from(pageShot.data, 'base64'));
+  const tapKey = async (name) => {
+    const at = await keyCenter(name);
+    await page.evaluate(`wasmac.state.mac.keys.length = 0`);
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await page.cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...at });
+    return page.evaluate(`JSON.stringify(wasmac.state.mac.keys.map((k) => (k.down ? '+' : '-') + k.code))`);
+  };
+  const upTap = await tapKey('ArrowUp'), shiftTap = await tapKey('ShiftLeft');
+  check(sides && layout.saved === 'arrows'
+        && upTap === JSON.stringify(['+126', '-126']) && shiftTap === JSON.stringify(['+56', '-56']),
+        `the arrows key pad: ${JSON.stringify(layout)}, Up ${upTap}, Shift ${shiftTap}`);
 
   // 5. Offline: reload from the service worker and play the stored disk.
   await page.cdp('Network.emulateNetworkConditions',

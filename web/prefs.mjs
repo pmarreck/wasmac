@@ -29,6 +29,10 @@ const sizeOf = (size) => SIZES.find((s) => s.size === size);
 const KEYS = Object.freeze({ touch: 'wasmac.touch', keypad: 'wasmac.keypad', screens: 'wasmac.screens',
                              programs: 'wasmac.programs', command: 'wasmac.command' });
 const COMMAND_KEYS = Object.freeze(['control', 'alt', 'meta']);  // web/keys.mjs's
+// The on-screen key pad: off, or which keys it offers (web/keypad.mjs's
+// layouts). 'on', from before there was a choice, was the letters.
+export const KEYPADS = Object.freeze(['off', 'letters', 'arrows']);
+const EARLIER_KEYPAD = Object.freeze({ on: 'letters' });
 
 // `commandKey`: the hardware key that is the Mac's Command key until the
 // player chooses one (web/keys.mjs's defaultCommandKey for this host).
@@ -70,8 +74,15 @@ export function createPrefs(storage, { commandKey: hostCommandKey = 'alt' } = {}
       if (!COMMAND_KEYS.includes(key)) throw new Error(`no Command key ${key}`);
       write(KEYS.command, key);
     },
-    get keypad() { return read(KEYS.keypad) === 'on'; },
-    set keypad(on) { write(KEYS.keypad, on ? 'on' : 'off'); },
+    get keypad() {
+      const kept = read(KEYS.keypad);
+      const earlier = Object.hasOwn(EARLIER_KEYPAD, kept) ? EARLIER_KEYPAD[kept] : kept;
+      return KEYPADS.includes(earlier) ? earlier : 'off';
+    },
+    set keypad(pad) {
+      if (!KEYPADS.includes(pad)) throw new Error(`no key pad ${pad}`);
+      write(KEYS.keypad, pad);
+    },
     // The screen `disk` plays on, {width, height, depth}: black and white
     // at 512 x 342 unless chosen.
     screen(disk) {

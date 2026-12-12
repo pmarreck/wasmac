@@ -12,13 +12,23 @@ test('touch and key pad default to trackpad and off, and keep what is set', () =
   const s = storage();
   const prefs = createPrefs(s);
   assert.equal(prefs.touch, 'trackpad');
-  assert.equal(prefs.keypad, false);
+  assert.equal(prefs.keypad, 'off');
   prefs.touch = 'direct';
-  prefs.keypad = true;
+  prefs.keypad = 'arrows';
   assert.equal(createPrefs(s).touch, 'direct');
-  assert.equal(createPrefs(s).keypad, true);
+  assert.equal(createPrefs(s).keypad, 'arrows');
+  prefs.keypad = 'letters';
+  assert.equal(createPrefs(s).keypad, 'letters');
   prefs.touch = 'nonsense';
   assert.equal(prefs.touch, 'trackpad');
+  assert.throws(() => { prefs.keypad = 'piano'; }, /no key pad piano/);
+  assert.equal(prefs.keypad, 'letters');
+});
+
+test('the key pad switched on before it had a choice of keys keeps its letters', () => {
+  assert.equal(createPrefs(storage({ 'wasmac.keypad': 'on' })).keypad, 'letters');
+  assert.equal(createPrefs(storage({ 'wasmac.keypad': 'off' })).keypad, 'off');
+  assert.equal(createPrefs(storage({ 'wasmac.keypad': 'toString' })).keypad, 'off');
 });
 
 test('each disk keeps its own colors and screen size; others play black and white at 512 x 342', () => {
@@ -55,7 +65,8 @@ test('damaged or missing storage reads as the defaults', () => {
   assert.equal(prefs.touch, 'trackpad');
   const broken = createPrefs({ getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } });
   assert.equal(broken.screen('x').depth, 1);
-  broken.keypad = true;  // no throw
+  broken.keypad = 'arrows';  // no throw
+  assert.equal(broken.keypad, 'off');
   assert.equal(createPrefs(storage({ 'wasmac.screens': '{"x":{"depth":3,"size":"9x9"}}' })).screen('x').depth, 1);
   assert.equal(createPrefs(storage({ 'wasmac.screens': '{"x":"toString"}' })).screen('x').width, 512);
 });

@@ -38,26 +38,10 @@ function choice({ legend, options, value, note, change, compact = false }) {
   return group;
 }
 
-// An on/off switch.
-function toggle({ label, hint, checked, change }) {
-  const row = element('label', 'toggle');
-  const input = element('input');
-  input.type = 'checkbox';
-  input.setAttribute('role', 'switch');
-  input.checked = checked;
-  input.addEventListener('change', () => change(input.checked));
-  const text = element('span', 'option-text');
-  text.append(element('span', 'option-label', label));
-  if (hint) text.append(element('span', 'option-hint', hint));
-  row.append(text, input);
-  return row;
-}
-
-// How touches drive the pointer, and the key pad. `on(name, value)` hears
-// each change ('touch', 'keypad').
 // How this device plays. A touch screen chooses how a finger drives the
 // pointer and whether the key pad shows; a desktop browser has a mouse and
-// a keyboard, and only learns how they work here.
+// a keyboard, and only learns how they work here. `on(name, value)` hears
+// each change ('touch', 'keypad', 'commandKey').
 export function renderDeviceSettings(container, prefs, on = () => {}, { touch = true, host = 'linux' } = {}) {
   if (!touch) {
     const metaName = host === 'mac' ? 'Command' : host === 'windows' ? 'Windows key' : 'Super (Windows) key';
@@ -98,11 +82,15 @@ export function renderDeviceSettings(container, prefs, on = () => {}, { touch = 
       ],
       change: (mode) => { prefs.touch = mode; on('touch', mode); },
     }),
-    toggle({
-      label: 'Key pad',
-      hint: 'Q W E, A S D and Z X C keys at the left of the screen',
-      checked: prefs.keypad,
-      change: (shown) => { prefs.keypad = shown; on('keypad', shown); },
+    choice({
+      legend: 'Key pad',
+      value: prefs.keypad,
+      options: [
+        { value: 'off', label: 'Off', hint: 'The whole width for the screen' },
+        { value: 'letters', label: 'Letters', hint: 'Q W E, A S D and Z X C at the left' },
+        { value: 'arrows', label: 'Arrows', hint: 'Arrow keys at the left, Shift at the right' },
+      ],
+      change: (pad) => { prefs.keypad = pad; on('keypad', pad); },
     }),
   );
 }

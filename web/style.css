@@ -256,7 +256,7 @@ h2 { margin: 0; font-size: 1.05rem; font-weight: 650; }
 .settings { display: grid; gap: 1.25rem; }
 .choice { margin: 0; padding: 0; border: 0; display: grid; gap: .5rem; }
 .choice legend { padding: 0; margin-bottom: .5rem; font-weight: 650; }
-.option, .toggle {
+.option {
   display: flex;
   align-items: center;
   gap: .75rem;
@@ -267,7 +267,6 @@ h2 { margin: 0; font-size: 1.05rem; font-weight: 650; }
   cursor: pointer;
 }
 .option:has(input:checked) { border-color: var(--amber); background: rgb(232 176 75 / .08); }
-.toggle { justify-content: space-between; }
 .option-text { display: grid; gap: .1rem; }
 .option-label { font-weight: 600; }
 .option-hint, .note { color: var(--muted); font-size: .85rem; line-height: 1.35; }
@@ -277,7 +276,7 @@ h2 { margin: 0; font-size: 1.05rem; font-weight: 650; }
 .choice.compact .note { grid-column: 1 / -1; }
 .choice.compact .option { padding: .5rem .65rem; gap: .5rem; }
 .choice.compact .option-label { font-weight: 550; font-variant-numeric: tabular-nums; }
-.option input, .toggle input { accent-color: var(--amber); width: 1.2rem; height: 1.2rem; margin: 0; flex: none; }
+.option input { accent-color: var(--amber); width: 1.2rem; height: 1.2rem; margin: 0; flex: none; }
 
 dialog {
   width: min(28rem, calc(100vw - 2rem));
@@ -323,6 +322,11 @@ dialog h2 { margin-bottom: 1.25rem; font-size: 1.25rem; }
   --pad-space: calc(3 * var(--pad-key) + 2 * var(--pad-gap) + 1.2rem);
   padding-left: calc(var(--inset-left) + var(--pad-space));
 }
+/* A layout with keys for the other thumb takes a column at the right too. */
+#stage.with-keypad-right {
+  --pad-space-right: calc(var(--pad-key) + 1.2rem);
+  padding-right: calc(var(--inset-right) + var(--pad-space-right));
+}
 .card {
   position: relative;
   transform-style: preserve-3d;
@@ -333,7 +337,7 @@ dialog h2 { margin-bottom: 1.25rem; font-size: 1.25rem; }
 #screen {
   display: block;
   --aspect: 1.497;
-  width: min(calc(100vw - var(--inset-left) - var(--inset-right) - var(--pad-space, 0px)),
+  width: min(calc(100vw - var(--inset-left) - var(--inset-right) - var(--pad-space, 0px) - var(--pad-space-right, 0px)),
              calc((100dvh - var(--inset-top) - var(--inset-bottom)) * var(--aspect)));
   aspect-ratio: var(--aspect);
   image-rendering: pixelated;
@@ -402,6 +406,7 @@ dialog h2 { margin-bottom: 1.25rem; font-size: 1.25rem; }
   touch-action: none;
   z-index: 2;
 }
+.keypad.right { left: auto; right: calc(var(--inset-right) + .6rem); }
 .paused .keypad { display: none; }
 .pad-key {
   width: var(--pad-key);
