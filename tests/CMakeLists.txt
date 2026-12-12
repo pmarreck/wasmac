@@ -75,6 +75,10 @@ set(NATIVE_TEST_SOURCES
         # TEST_SOURCES later, once the Retro68 side has MacTCP.h.
         mactcp.cpp
     )
+if(EXECUTOR_CONTROL_SOCKET)
+    # The control server maps keys on the emulator thread.
+    list(APPEND NATIVE_TEST_SOURCES control_keys.cpp)
+endif()
 
 set(TEST_SOURCES
         files.cpp quickdraw.cpp listmgr.cpp resources.cpp events.cpp

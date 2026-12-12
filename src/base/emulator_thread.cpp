@@ -58,3 +58,8 @@ void Executor::wakeEmulatorThread()
 {
     workInterrupt.trigger();
 }
+
+bool Executor::onEmulatorThread()
+{
+    return isEmulatorThread;
+}
