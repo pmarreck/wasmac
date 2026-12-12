@@ -133,3 +133,16 @@ now makes a channel record when asked for one, and disposing of a channel
 stops the timing of its double buffer. Tests:
 `DoubleBuffer.pretendModeMakesAChannel` and
 `DoubleBuffer.pretendModeStopsWhenItsChannelIsDisposed`.
+
+## Prince of Persia 2: `_MemoryDispatch`
+
+Prince of Persia 2 stopped at its first `_MemoryDispatch` (0xA05C) call,
+which Executor did not implement: `LockMemory` (selector 2) on a 78-byte
+pointer it had just allocated, right after `GetPtrSize`. multiversal had
+no declaration for the trap, so the fork of multiversal declares it as a
+raw Executor trap (one handler, because GetPhysical returns a second
+value in A0), and `src/mman/memorydispatch.cpp` answers as a Mac without
+virtual memory: holding and locking succeed and do nothing, GetPhysical
+maps a range to itself. Natively, at 640 x 480 in 256 colors, the game
+then makes 66 such calls in its first 40 seconds and reaches its first
+scene, the prince on the palace roof, in full color.
