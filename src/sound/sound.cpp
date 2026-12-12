@@ -7,6 +7,7 @@
 #include <base/common.h>
 #include <sound/legacydriver.h>
 #include <sound/hardwarebuffer.h>
+#include <sound/voice.h>
 #include <sound/soundmix.h>
 #include <MemoryMgr.h>
 #include <ResourceMgr.h>
@@ -441,6 +442,7 @@ OSErr Executor::C_SndNewChannel(GUEST<SndChannelPtr> *chanpp, INTEGER synth,
             chanp->nextChan = allchans;
             allchans = chanp;
             chanp->firstMod = (Ptr)NewPtr(sizeof(ModifierStub));
+            SND_CHAN_VOICE(chanp) = silentVoice;
             SND_CHAN_TIME(chanp) = 0;
             SND_CHAN_CURRENT_START(chanp) = 0;
             chanp->callBack = userroutinep;
@@ -625,9 +627,15 @@ do_current_command(SndChannelPtr chanp, HungerInfo info)
             CMD_DONE(chanp);
             break;
 
+        case quietCmd:
+            SND_CHAN_VOICE(chanp).playing = false;
+            CMD_DONE(chanp);
+            break;
+
         default:
-            warning_sound_log("UNKNOWN CMD %d\n",
-                              chanp ? chanp->cmdInProg.cmd.get() : 0);
+            if(!voice_command(SND_CHAN_VOICE(chanp), chanp->cmdInProg))
+                warning_sound_log("UNKNOWN CMD %d\n",
+                                  chanp ? chanp->cmdInProg.cmd.get() : 0);
             CMD_DONE(chanp);
     }
 }
@@ -747,6 +755,16 @@ Executor::sound_callback(syn68k_addr_t interrupt_addr, void *unused)
             {
                 chanp->cmdInProg = deq(chanp);
                 chanp->flags |= CHAN_CMDINPROG_FLAG;
+                did_something = true;
+            }
+            else if(SND_CHAN_VOICE(chanp).playing)
+            {
+                /* The start time moves with the time, as for an idle
+                   channel, so a buffer queued next starts at its first
+                   sample. */
+                snd_time before = SND_CHAN_TIME(chanp);
+                voice_mix(SND_CHAN_VOICE(chanp), info, &SND_CHAN_TIME(chanp));
+                SND_CHAN_CURRENT_START(chanp) += SND_PROMOTE(SND_CHAN_TIME(chanp) - before);
                 did_something = true;
             }
             else
@@ -889,6 +907,7 @@ OSErr Executor::C_SndDoImmediate(SndChannelPtr chanp, SndCommand *cmdp)
                         warning_sound_log("quietCmd");
                         CMD_DONE(chanp);
                         SND_DB_DONE(chanp);
+                        SND_CHAN_VOICE(chanp).playing = false;
                         retval = noErr;
                         break;
 
@@ -901,7 +920,8 @@ OSErr Executor::C_SndDoImmediate(SndChannelPtr chanp, SndCommand *cmdp)
                         break;
 
                     default:
-                        warning_sound_log("UNKNOWN CMD %d", cmd.cmd);
+                        if(!voice_command(SND_CHAN_VOICE(chanp), cmd))
+                            warning_sound_log("UNKNOWN CMD %d", cmd.cmd);
                         retval = noErr;
                 }
             }
@@ -935,7 +955,8 @@ OSErr Executor::C_SndChannelStatus(SndChannelPtr chanp, INTEGER length,
                 statusp->scEndTime = 0;
                 statusp->scCurrentTime = 0;
                 statusp->scChannelBusy = (SND_CHAN_CMDINPROG_P(chanp)
-                                          || !qempty_p(chanp));
+                                          || !qempty_p(chanp)
+                                          || SND_CHAN_VOICE(chanp).playing);
                 statusp->scChannelPaused = 0; /* FIXME */
                 statusp->scChannelAttributes = 0x80; /* FIXME */
                 statusp->scCPULoad = 0;

@@ -102,6 +102,24 @@ where the runtime reports it (`wasmac_mouse_location`). The desktop page
 test moves the pointer through the runtime, as a program would, and checks
 that the drawn pointer follows and that motion goes on from there.
 
+### Its engines: a sampled sound as an instrument
+
+The manual (the "Online Manual" DOCMaker application) gives the keys: +
+starts the engines and raises thrust, 0 sets the HUD to NAV, the mouse is
+the stick, comma and period the rudders, A the autopilot, Space the speed
+brakes. With the engines started A-10 was silent. Its sound calls were
+`SndNewChannel`, then `SndDoImmediate` with `soundCmd` ('snd ' 10000, "Jet,
+A-10", recorded at 22254.54 Hz), `freqCmd` 60 and a `rateCmd` for each
+change of thrust (0.064 to 1.125 as the engines spool up), and
+`SndChannelStatus` polled every frame. Executor ignored all three
+commands. `src/sound/voice.cpp` now plays a channel's sampled sound as an
+instrument: `soundCmd` installs it, `freqCmd` plays it at a MIDI note
+(its `baseFrequency` at its own rate) looping between `loopStart` and
+`loopEnd`, `rateCmd` sets the rate as a multiple of 22254.54 Hz and keeps
+its place, and `quietCmd` stops it. In Chromium, starting the engines
+with + played 1222 non-silent buffers with none dropped; the same steps
+played none before. Tests: `tests/sound_voice.cpp`.
+
 ## Hellcats: pretend sound's channels
 
 Native front ends without an audio driver run the Sound Manager in pretend

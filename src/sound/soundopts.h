@@ -4,6 +4,7 @@
 #include <SoundMgr.h>
 /* to get extern for `ROMlib_PretendSound' */
 #include <prefs/prefs.h>
+#include <sound/voice.h>
 
 
 namespace Executor
@@ -60,6 +61,7 @@ struct ModifierStub
     GUEST<uint8_t> prev_samp;
     SndDoubleBufferHeader *dbhp;
     int current_db;
+    Voice voice;
 };
 
 #define SND_CHAN_FIRSTMOD(c) ((ModifierStubPtr)c->firstMod)
@@ -68,6 +70,7 @@ struct ModifierStub
 #define SND_CHAN_PREV_SAMP(c) (SND_CHAN_FIRSTMOD(c)->prev_samp)
 #define SND_CHAN_CURRENT_DB(c) (SND_CHAN_FIRSTMOD(c)->current_db)
 #define SND_CHAN_DBHP(c) (SND_CHAN_FIRSTMOD(c)->dbhp)
+#define SND_CHAN_VOICE(c) (SND_CHAN_FIRSTMOD(c)->voice)
 
 #define SND_CHAN_CMDINPROG_P(c) ((c)->flags & CHAN_CMDINPROG_FLAG)
 #define SND_CHAN_DBINPROG_P(c) ((c)->flags & CHAN_DBINPROG_FLAG)

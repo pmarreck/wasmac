@@ -61,6 +61,7 @@ true, `SndNewChannel` and all playback traps return without doing anything.
 | `src/sound/soundIMVI.cpp` | Sound Manager IM VI additions |
 | `src/sound/legacydriver.cpp` | The old Sound Driver's free-form writes (refNum -4) |
 | `src/sound/hardwarebuffer.cpp` | The Macintosh Plus sound buffer at `SoundBase` |
+| `src/sound/voice.cpp` | A channel's instrument: `soundCmd`, `freqCmd`, `rateCmd` |
 | `src/sound/soundopts.h` | `snd_time` typedef, sample rate types |
 | `src/config/sound/linux/` | ALSA back-end |
 
@@ -163,3 +164,29 @@ disposing of the channel stops the timing of its double buffer before the
 program frees the buffers.
 
 Tests: `tests/sound_doublebuffer.cpp`.
+
+## Instruments (`soundCmd`, `freqCmd`, `rateCmd`)
+
+A channel can play a sampled sound as an instrument (`src/sound/voice.cpp`):
+
+- `soundCmd` (param2: a standard `SoundHeader`) installs the sound as the
+  channel's voice, silent. Compressed and extended headers are not
+  supported yet: the voice is cleared with a warning.
+- `freqCmd` (param2: a MIDI note in the low three bytes; the high byte is
+  an amplitude, ignored) starts the voice from its first sample, or changes
+  its pitch if it is already playing. The sound's `baseFrequency` (60,
+  middle C, when 0) plays it at its own `sampleRate`; each semitone scales
+  that by the twelfth root of 2.
+- The voice plays from the start to `loopEnd`, then repeats from
+  `loopStart` to `loopEnd`, until `quietCmd`. A sound without a loop
+  (`loopEnd` ≤ `loopStart + 1`) plays once.
+- `rateCmd` (param2: Fixed) sets the playing rate to that multiple of
+  22254.54 Hz and keeps the voice's place.
+- A playing voice makes `SndChannelStatus` report the channel busy.
+
+The voice mixes after a channel's queued commands, when the channel has no
+command or double buffer in progress. A-10 Attack! 1.5 plays its engines
+this way: `soundCmd`, `freqCmd` 60, then `rateCmd` from 0.064 to 1.125 as
+they spool up.
+
+Tests: `tests/sound_voice.cpp`.

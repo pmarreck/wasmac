@@ -46,6 +46,8 @@ set(NATIVE_TEST_SOURCES
         sound_doublebuffer.cpp
         # The Macintosh Plus sound buffer at SoundBase, played each tick.
         sound_hardware_buffer.cpp
+        # A channel's instrument: soundCmd, freqCmd, rateCmd.
+        sound_voice.cpp
         # The cursor task the tick interrupt runs (JCrsrTask).
         cursor_task.cpp
         # Relative pointer moves for a captured host mouse.
