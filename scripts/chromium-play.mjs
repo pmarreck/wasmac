@@ -12,7 +12,9 @@
 //        "down" or "up" with a key alone (to hold a modifier, as a keyboard
 //        does, around a key), done as their times pass, each followed a
 //        second later by a saved frame, step-N.png; with steps the mouse
-//        stays where it last clicked or moved instead of sweeping the screen)
+//        stays where it last clicked or moved instead of sweeping the screen;
+//        WASMAC_PROFILE, "FROM,TO" in seconds, saves a CPU profile of that
+//        span as profile.cpuprofile)
 
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -75,6 +77,8 @@ try {
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const started = Date.now();
   let shot = 0, done = 0;
+  const [profileFrom, profileTo] = (process.env.WASMAC_PROFILE ?? '').split(',').map(Number);
+  let profiling = false, profiled = !(profileTo > profileFrom);
   while (Date.now() - started < Number(seconds) * 1000) {
     const t = (Date.now() - started) / 1000;
     // Sweep the mouse in a slow figure eight over the lower screen.
@@ -114,6 +118,18 @@ try {
     if (Math.floor(t) % 5 === 0 && Math.floor(t) / 5 >= shot) {
       await capture(`frame-${String(shot).padStart(2, '0')}.png`);
       shot++;
+    }
+    if (!profiled && !profiling && t >= profileFrom) {
+      await page.cdp('Profiler.enable');
+      await page.cdp('Profiler.setSamplingInterval', { interval: 500 });
+      await page.cdp('Profiler.start');
+      profiling = true;
+    }
+    if (profiling && t >= profileTo) {
+      const { profile } = await page.cdp('Profiler.stop');
+      await writeFile(join(out, 'profile.cpuprofile'), JSON.stringify(profile));
+      profiling = false;
+      profiled = true;
     }
     await new Promise((r) => setTimeout(r, 50));
   }
