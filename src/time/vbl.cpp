@@ -52,6 +52,18 @@ VBLTask vblshim = { nullptr, vType, guest_cast<ProcPtr>(0xAEDCBA98), 0, 0 };
 
 static TMTask vbltm;
 
+/* A Mac's vertical retrace interrupt calls the cursor task through the
+   JCrsrTask vector each tick.  Executor tracks the cursor itself, so its
+   own task is a bare RTS and is skipped; a program may install another, as
+   A-10 Attack! does to move the pointer (it waits until its task has run). */
+void Executor::ROMlib_cursor_task()
+{
+    GUEST<uint16_t> *task = (GUEST<uint16_t> *)(ProcPtr)LM(JCrsrTask);
+    if(!task || *task == 0x4E75)
+        return;
+    execute68K(guest_cast<LONGINT>(LM(JCrsrTask)));
+}
+
 #define VBUSY (1 << 6)
 
 static void C_ROMlib_vcatch()
@@ -88,6 +100,8 @@ static void C_ROMlib_vcatch()
         msecs_to_next_tick = 1;
 
     PrimeTime((QElemPtr)&vbltm, msecs_to_next_tick);
+
+    ROMlib_cursor_task();
 
     for(vp = (VBLTaskPtr)LM(VBLQueue).qHead; vp; vp = next)
     {

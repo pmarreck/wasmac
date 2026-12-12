@@ -61,3 +61,17 @@ pretend mode the buffer's duration divided by zero and Executor died. A
 rate of 0 now plays at 22254.54 Hz, the usual output rate. Tests:
 `DoubleBuffer.rateZeroPlaysAtTheOutputRate` (the mixer plays both buffers
 and calls doubleBack for each) and `DoubleBuffer.rateZeroInPretendMode`.
+
+## A-10 Attack!: the cursor task
+
+Starting a Quick Start flight, A-10 Attack! 1.5 hung with the dialog on
+screen. Stepping the CPU after its last trap (`HideCursor`) showed a loop
+on a flag (`tst.w; bne`): it had set the flag, stored a target position,
+saved the JCrsrTask vector ($8EE) and installed its own cursor task, which
+writes the target into MTemp and RawMouse, sets CrsrNew, clears the flag and
+chains to the old task. A Mac's vertical retrace interrupt calls JCrsrTask
+each tick; Executor tracks the cursor itself and never called it, so the
+flag never cleared. The tick interrupt (`ROMlib_vcatch`, time/vbl.cpp) now
+runs the cursor task before the VBL queue, skipping Executor's own bare
+RTS. A-10 then reaches its cockpit on the runway, with the pointer moved to
+the screen's center. Test: `CursorTask.runsTheInstalledTaskEachTick`.

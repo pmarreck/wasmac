@@ -44,6 +44,8 @@ set(NATIVE_TEST_SOURCES
         sound_legacy.cpp
         # SndPlayDoubleBuffer through the mixer and in pretend mode.
         sound_doublebuffer.cpp
+        # The cursor task the tick interrupt runs (JCrsrTask).
+        cursor_task.cpp
         # Which programs the launcher runs (68K yes, PowerPC-only no).
         launch_failure.cpp
         # Animated palette entries; changes the screen's depth.
