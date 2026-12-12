@@ -5,6 +5,11 @@
 const DB = 'wasmac';
 const STORE = 'disks';
 const STATE = 'state';  // {key, value}: version 2 added it
+// In STATE: [{name, size, added}] for the disks in STORE, so the shelf can
+// be drawn without reading every disk image. A page from before it (still
+// open in another tab, say) saves disks without it; listDisks notices a disk
+// it does not cover and reads that one disk to catch up.
+const INDEX = 'disk-index';
 
 function open() {
   return new Promise((resolve, reject) => {
@@ -19,13 +24,16 @@ function open() {
   });
 }
 
-async function transaction(mode, work, store = STORE) {
+// Runs `work(tx)` in one transaction over `stores`. It returns the request
+// whose result is the answer, or a function giving the answer once the
+// transaction is complete.
+async function within(mode, stores, work) {
   const db = await open();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(store, mode);
-      const result = work(tx.objectStore(store));
-      tx.oncomplete = () => resolve(result.result);
+      const tx = db.transaction(stores, mode);
+      const result = work(tx);
+      tx.oncomplete = () => resolve(typeof result === 'function' ? result() : result.result);
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
@@ -34,11 +42,59 @@ async function transaction(mode, work, store = STORE) {
   }
 }
 
-// [{name, size, added}], newest first.
+function transaction(mode, work, store = STORE) {
+  return within(mode, store, (tx) => work(tx.objectStore(store)));
+}
+
+// In a transaction over STORE and STATE, calls `then(exact, names,
+// entries)`: the index's entries if they cover exactly the disks in STORE
+// (else null), the names of those disks, and the entries the index holds.
+function readIndex(tx, then) {
+  const names = tx.objectStore(STORE).getAllKeys();
+  const entry = tx.objectStore(STATE).get(INDEX);
+  entry.onsuccess = () => {  // after `names`: requests finish in order
+    const entries = entry.result?.value ?? [];
+    const covered = new Set(entries.map((e) => e.name));
+    const exact = entries.length === names.result.length && names.result.every((name) => covered.has(name));
+    then(exact ? entries : null, names.result, entries);
+  };
+}
+
+// Makes the index cover exactly the disks in STORE, reading only the disks
+// it lacks, in a readwrite transaction over both; gives the entries.
+function catchUp(tx) {
+  let index = null;
+  readIndex(tx, (exact, names, entries) => {
+    if (exact) { index = exact; return; }
+    const known = new Map(entries.map((e) => [e.name, e]));
+    const fresh = names.filter((name) => known.has(name)).map((name) => known.get(name));
+    const missing = names.filter((name) => !known.has(name));
+    const finish = () => {
+      index = fresh;
+      tx.objectStore(STATE).put({ key: INDEX, value: fresh });
+    };
+    let left = missing.length;
+    if (left === 0) return finish();
+    for (const name of missing) {
+      const read = tx.objectStore(STORE).get(name);
+      read.onsuccess = () => {
+        fresh.push({ name, size: read.result.bytes.byteLength, added: read.result.added });
+        if (--left === 0) finish();
+      };
+    }
+  });
+  return () => index;
+}
+
+// [{name, size, added}], newest first. Reads no disk image unless one was
+// saved without the index.
 export async function listDisks() {
-  const all = await transaction('readonly', (store) => store.getAll());
-  return all.map(({ name, bytes, added }) => ({ name, size: bytes.byteLength, added }))
-    .sort((a, b) => b.added - a.added);
+  const entries = await within('readonly', [STORE, STATE], (tx) => {
+    let found = null;
+    readIndex(tx, (exact) => { found = exact; });
+    return () => found;
+  }) ?? await within('readwrite', [STORE, STATE], catchUp);
+  return entries.map(({ name, size, added }) => ({ name, size, added })).sort((a, b) => b.added - a.added);
 }
 
 export function loadDisk(name) {
@@ -54,12 +110,27 @@ export function freeName(name, taken) {
   for (let n = 2; ; n++) if (!taken.has(`${stem} ${n}${extension}`)) return `${stem} ${n}${extension}`;
 }
 
+// Changes STORE with `change(disks)` and the index to match, in one
+// transaction, so the two cannot disagree.
+function changeDisks(change, entryFor) {
+  return within('readwrite', [STORE, STATE], (tx) => {
+    change(tx.objectStore(STORE));
+    const entry = tx.objectStore(STATE).get(INDEX);
+    entry.onsuccess = () => {
+      const entries = entryFor(entry.result?.value ?? []);
+      tx.objectStore(STATE).put({ key: INDEX, value: entries });
+    };
+    return () => undefined;
+  });
+}
+
 export function saveDisk(name, bytes, added = Date.now()) {
-  return transaction('readwrite', (store) => store.put({ name, bytes, added }));
+  return changeDisks((disks) => disks.put({ name, bytes, added }),
+    (entries) => [...entries.filter((e) => e.name !== name), { name, size: bytes.byteLength, added }]);
 }
 
 export function deleteDisk(name) {
-  return transaction('readwrite', (store) => store.delete(name));
+  return changeDisks((disks) => disks.delete(name), (entries) => entries.filter((e) => e.name !== name));
 }
 
 // State kept under `key` (structured-clonable), or null.

@@ -31,6 +31,10 @@
 //    it the next time.
 // 7. ?screen=640x480&depth=8 on the address starts the Mac with that
 //    screen, as color games need.
+// 8. The shelf's list of disks comes without reading a disk image, from an
+//    index kept with them (web/library.mjs). A library from before the
+//    index, and disks saved or removed by an older page without it, are
+//    still listed right.
 //
 // usage: CHROMIUM=path node tests/browser/page.mjs SITE_DIR DISK TONE_DISK TONE_APP_SIT APPS_DISK OUT_DIR
 
@@ -398,6 +402,62 @@ try {
   await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
   const color = await play(basename(disk), 640).then((s) => `${s.width} x ${s.height}`, (e) => e.message);
   check(color === '640 x 480', `?screen=640x480&depth=8 starts a 640 x 480 screen: ${color}`);
+
+  // 8. Another device's library, made as the page before the index did.
+  const other = await browser.page('', { width: 1100, height: 760, mobile: false, separate: true });
+  await other.navigate(`${server.url}licenses.txt`);  // the site's origin, without the page
+  await other.wait(`location.pathname.endsWith('/licenses.txt') && document.readyState === 'complete'`,
+                   'the licenses load');
+  const store = (work) => other.evaluate(`new Promise((resolve, reject) => {
+    const request = indexedDB.open('wasmac', 2);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore('disks', { keyPath: 'name' });
+      request.result.createObjectStore('state', { keyPath: 'key' });
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const tx = request.result.transaction('disks', 'readwrite');
+      (${work})(tx.objectStore('disks'));
+      tx.oncomplete = () => { request.result.close(); resolve(true); };
+      tx.onerror = () => reject(tx.error);
+    };
+  })`);
+  await store(`(disks) => {
+    disks.put({ name: 'old.dsk', bytes: new ArrayBuffer(4096), added: 1 });
+    disks.put({ name: 'older.dsk', bytes: new ArrayBuffer(8192), added: 0 });
+  }`);
+  // Lists the disks, counting the requests that read disk images.
+  const listing = () => other.evaluate(`(async () => {
+    if (globalThis.diskReads === undefined) {
+      globalThis.diskReads = 0;
+      for (const method of ['get', 'getAll', 'openCursor']) {
+        const original = IDBObjectStore.prototype[method];
+        IDBObjectStore.prototype[method] = function (...rest) {
+          if (this.name === 'disks') globalThis.diskReads++;
+          return original.apply(this, rest);
+        };
+      }
+    }
+    const { listDisks } = await import(new URL('library.mjs', location.href).href);
+    const before = globalThis.diskReads;
+    const disks = await listDisks();
+    return { disks: disks.map((d) => d.name + ':' + d.size).join(' '), reads: globalThis.diskReads - before };
+  })()`);
+  const library = (call) => other.evaluate(
+    `import(new URL('library.mjs', location.href).href).then((l) => (${call})(l)).then(() => true)`);
+  const steps = [['an old library', await listing(), 'old.dsk:4096 older.dsk:8192', 2]];
+  steps.push(['listed again', await listing(), 'old.dsk:4096 older.dsk:8192', 0]);
+  await library(`(l) => l.saveDisk('new.dsk', new ArrayBuffer(1024), 5)`);
+  steps.push(['a disk saved', await listing(), 'new.dsk:1024 old.dsk:4096 older.dsk:8192', 0]);
+  await library(`(l) => l.deleteDisk('old.dsk')`);
+  steps.push(['a disk removed', await listing(), 'new.dsk:1024 older.dsk:8192', 0]);
+  await store(`(disks) => disks.put({ name: 'tab.dsk', bytes: new ArrayBuffer(2048), added: 9 })`);
+  steps.push(['a disk an older page saved', await listing(), 'tab.dsk:2048 new.dsk:1024 older.dsk:8192', 1]);
+  await store(`(disks) => disks.delete('new.dsk')`);
+  steps.push(['a disk an older page removed', await listing(), 'tab.dsk:2048 older.dsk:8192', 0]);
+  for (const [what, got, disks, reads] of steps)
+    check(got.disks === disks && got.reads === reads,
+          `${what}: listed ${got.disks} with ${got.reads} requests reading disk images (expected ${disks} with ${reads})`);
 
   check(browser.errors.length === 0, `no page errors${browser.errors.length ? ': ' + browser.errors.join('; ') : ''}`);
 } catch (error) {

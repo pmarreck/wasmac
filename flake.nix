@@ -484,7 +484,10 @@
           # say what it offers, play it again offline (with
           # nothing offered), import the tone disk as a DiskCopy 4.2 image
           # inside a zip, play it and hear it, then play the test disk on a
-          # 640 x 480 color screen chosen by the address.  The output keeps
+          # 640 x 480 color screen chosen by the address; and list another
+          # device's disks without reading them, from an index the page
+          # keeps with them, catching up a library from before the index
+          # and disks an older page saved or removed.  The output keeps
           # the screenshots.
           browser-page = pkgs.runCommand "wasmac-browser-page" {
             nativeBuildInputs = [ pkgs.nodejs ];
