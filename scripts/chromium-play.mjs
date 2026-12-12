@@ -7,10 +7,11 @@
 //        (WASMAC_QUERY, such as screen=640x480&depth=8, goes on the page's address;
 //        WASMAC_APP, a program's path on the disk, answers the page when it
 //        asks which of several to run; WASMAC_STEPS, as JSON, is a list of
-//        {"at": seconds, "click": [h, v]} or {"at": seconds, "key":
-//        {"code", "key", "keyCode", "modifiers"}}, done as their times pass, each followed
-//        a second later by a saved frame, step-N.png; with steps the mouse
-//        stays where it last clicked instead of sweeping the screen)
+//        {"at": seconds, "click": [h, v]}, {"at": seconds, "move": [h, v]} or
+//        {"at": seconds, "key": {"code", "key", "keyCode", "modifiers"}}, done
+//        as their times pass, each followed a second later by a saved frame,
+//        step-N.png; with steps the mouse stays where it last clicked or
+//        moved instead of sweeping the screen)
 
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -85,6 +86,12 @@ try {
         await mouse('mousePressed', h, v);
         await pause(100);
         await mouse('mouseReleased', h, v);
+      }
+      // Moves the pointer without pressing: a game that steers by the
+      // mouse (A-10 Attack!'s stick) reads where it is.
+      if (step.move) {
+        const [h, v] = step.move;
+        await mouse('mouseMoved', h, v);
       }
       if (step.key) {
         // modifiers is CDP's bit mask: 1 Alt, 2 Control, 4 Meta, 8 Shift.
