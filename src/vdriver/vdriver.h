@@ -46,6 +46,7 @@ struct Framebuffer
         // The following should be shared_ptr<uint8_t[]>.
         // This is possible in C++17 or later, but Apple is still causing problems (as of 10.15)
     std::shared_ptr<uint8_t> data; 
+    size_t capacity = 0;    // bytes at `data`
 
 
     int width = 0, height = 0;
@@ -58,6 +59,15 @@ struct Framebuffer
 
     Framebuffer() = default;
     Framebuffer(int w, int h, int d);
+
+    /* This framebuffer's memory in another mode when the mode fits in it,
+     * else new memory with room for every depth at the new size.  A Mac's
+     * video memory stays where it is when the depth changes, and the
+     * screen's ports, and programs, keep its address.  A 64-bit build maps
+     * the screen at one guest address whatever its host memory; a 32-bit
+     * build (the browser's) has no such mapping, so a front end there
+     * keeps the memory itself, with this. */
+    Framebuffer reshaped(int w, int h, int d) const;
 };
 
 class IEventListener

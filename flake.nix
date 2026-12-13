@@ -486,7 +486,9 @@
           # and remembers it),
           # play the test disk, click a menu, press Command-N and the key
           # pad's keys, turn the screen over and back (paused, then
-          # running), list the stored disk while the server has yet to
+          # running), switch the running Mac to 256 colors from Executor's
+          # Emulation Settings (the screen keeps drawing), list the stored
+          # disk while the server has yet to
           # say what it offers, play it again offline (with
           # nothing offered), import the tone disk as a DiskCopy 4.2 image
           # inside a zip, play it and hear it, then play the test disk on a

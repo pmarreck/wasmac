@@ -50,7 +50,8 @@ export async function startMac({ canvas, audio, disk, app = null, screen = SCREE
       canvas.width = width;
       canvas.height = height;
       canvas.style.setProperty('--aspect', String(width / height));  // the page keeps its shape
-      image = null;
+      image = null;  // made again for the new mode, even at the same address
+      imageKey = '';
       cursor.drawnAt = null;  // the canvas starts over
       pointer?.resize(width, height);
     },

@@ -75,7 +75,9 @@ bool BrowserVideoDriver::setMode(int width, int height, int bpp, bool grayscale_
     if(bpp == 0)
         bpp = framebuffer_.bpp ? framebuffer_.bpp : 8;
 
-    framebuffer_ = Framebuffer(width, height, bpp);
+    /* The screen keeps its memory, and so its address, when only the
+       depth changes: this 32-bit build's guest sees host addresses. */
+    framebuffer_ = framebuffer_.reshaped(width, height, bpp);
     framebuffer_.grayscale = grayscale_p;
 
     rgba_.assign(size_t(width) * height, 0xFF000000);

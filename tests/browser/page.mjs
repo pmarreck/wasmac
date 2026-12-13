@@ -19,6 +19,8 @@
 //    of keys, so its letters) sends one press and one release per tap, and
 //    holds two keys under two fingers. Arrows, chosen on the back of the
 //    screen, put the arrow keys at the left and Shift at the right.
+//    Executor's Emulation Settings switch the running Mac to 256 colors,
+//    as Out of This World asks to, and the screen keeps drawing.
 // 5. While the server has yet to say what it offers, the shelf already
 //    lists the disks on the device. Offline, the page reloads from its
 //    service worker, shows nothing "On this server", and plays the stored
@@ -323,6 +325,44 @@ try {
   check(sides && layout.saved === 'arrows'
         && upTap === JSON.stringify(['+126', '-126']) && shiftTap === JSON.stringify(['+56', '-56']),
         `the arrows key pad: ${JSON.stringify(layout)}, Up ${upTap}, Shift ${shiftTap}`);
+
+  // 4f. Executor's Emulation Settings (Command-Shift-5, so Alt-Shift-5
+  // here) switch the running Mac to 256 colors. The screen keeps its
+  // memory, as a Mac's does, so the menu bar and windows already open
+  // redraw on it; and the page keeps painting after the change. Before,
+  // this 32-bit build moved the screen to new memory those ports never
+  // saw, and the page stopped painting at the change.
+  const panelBox = await page.evaluate(`(() => { const r = document.getElementById('screen').getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const onScreen = (h, v) => ({ x: panelBox.x + (h + 0.5) * panelBox.w / 512, y: panelBox.y + (v + 0.5) * panelBox.h / 342 });
+  const clickOn = async (h, v) => {
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await page.cdp('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...onScreen(h, v) });
+  };
+  const beforePanel = await screen();
+  await keyEvent('keyDown', 'AltLeft', 'Alt', 18, 1);
+  await keyEvent('keyDown', 'ShiftLeft', 'Shift', 16, 9);
+  await keyEvent('keyDown', 'Digit5', '%', 53, 9);
+  await keyEvent('keyUp', 'Digit5', '%', 53, 9);
+  await keyEvent('keyUp', 'ShiftLeft', 'Shift', 16, 1);
+  await keyEvent('keyUp', 'AltLeft', 'Alt', 18, 0);
+  const panel = await until(screen, (s) => differs(beforePanel, s, 150, 260), 'the Emulation Settings open', 20000)
+    .catch(() => null);
+  await capture('settings.png');
+  await clickOn(247, 207);  // Number of Colors: 256
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await clickOn(254, 246);  // OK
+  const redrawn = await until(screen, (s) => menuInk(s) >= 20 && !!panel && differs(panel, s, 150, 260),
+                              'the panel closes and the menu bar redraws at 256 colors', 20000)
+    .then(() => true, () => false);
+  const colors = await screen();
+  await capture('256-colors.png');
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...onScreen(40, 9) });
+  const menuAfter = await until(screen, (s) => differs(colors, s, 20, 120), 'the File menu opens at 256 colors', 20000)
+    .then(() => true, () => false);
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...onScreen(40, 9) });
+  check(!!panel && redrawn && menuAfter,
+        `256 colors from Emulation Settings: the screen redraws (${redrawn}) and a menu opens after (${menuAfter})`);
 
   // 5. Hold the page's request for what the server offers, as a slow
   // network would, and look for the stored disk on the shelf meanwhile.

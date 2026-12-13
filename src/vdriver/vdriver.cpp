@@ -18,11 +18,42 @@ double Executor::screen_scale = 1.0;
 static constexpr float kCaptureDim = 0.5f;
 static constexpr float kFadeDurationMs = 300.0f;
 
+static int rowBytesFor(int width, int bpp)
+{
+    return ((width * bpp + 31) & ~31) / 8;
+}
+
+static std::shared_ptr<uint8_t> videoMemory(size_t bytes)
+{
+    return std::shared_ptr<uint8_t>(new uint8_t[bytes], [](uint8_t* p) { delete[] p; });
+}
+
 Framebuffer::Framebuffer(int w, int h, int d)
     : width(w), height(h), bpp(d)
 {
-    rowBytes = ((width * bpp + 31) & ~31) / 8;
-    data = std::shared_ptr<uint8_t>(new uint8_t[rowBytes * height], [](uint8_t* p) { delete[] p; });
+    rowBytes = rowBytesFor(width, bpp);
+    capacity = size_t(rowBytes) * height;
+    data = videoMemory(capacity);
+}
+
+Framebuffer Framebuffer::reshaped(int w, int h, int d) const
+{
+    Framebuffer fb;
+    fb.width = w;
+    fb.height = h;
+    fb.bpp = d;
+    fb.rowBytes = rowBytesFor(w, d);
+    if(data && size_t(fb.rowBytes) * h <= capacity)
+    {
+        fb.data = data;
+        fb.capacity = capacity;
+    }
+    else
+    {
+        fb.capacity = size_t(rowBytesFor(w, 32)) * h;
+        fb.data = videoMemory(fb.capacity);
+    }
+    return fb;
 }
 
 
