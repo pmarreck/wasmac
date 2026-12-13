@@ -288,13 +288,19 @@
           } > "$out/licenses.txt"
         '';
 
-        # The page: web/ with the runtime, the StuffIt reader, icons and the
-        # service worker's list of files (scripts/package-site.mjs).  It is published on the
+        # The page: web/ with the runtime, the StuffIt reader, icons
+        # (scripts/icons.mjs) and the service worker's list of files
+        # (scripts/package-site.mjs).  It is published on the
         # web, so the build fails if it holds any player data: a file the
         # page would take as a disk, or one named like a disk, archive or
         # ROM (scripts/check-public-site.mjs).
-        site = pkgs.runCommand "wasmac-site" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-          node ${./scripts/package-site.mjs} "$out" ${browserRuntime} ${./web} ${unpackWasm} ${runtimeLicenses}
+        site = let
+          packager = pkgs.lib.fileset.toSource {
+            root = ./scripts;
+            fileset = pkgs.lib.fileset.unions [ ./scripts/package-site.mjs ./scripts/icons.mjs ];
+          };
+        in pkgs.runCommand "wasmac-site" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+          node ${packager}/package-site.mjs "$out" ${browserRuntime} ${./web} ${unpackWasm} ${runtimeLicenses}
           node ${./scripts/check-public-site.mjs} "$out"
         '';
 
@@ -534,7 +540,9 @@
           # (web/appledouble.mjs), and the names of disks made of files
           # (web/diskbuild.mjs); the applications on a disk, read from its
           # catalog (web/volume.mjs), checked against disks mkdisk made; the
-          # request to keep the site's storage (web/persistence.mjs).
+          # request to keep the site's storage (web/persistence.mjs); the
+          # icons, and the page and manifest that name them
+          # (scripts/icons.mjs).
           page-units = let
             src = pkgs.lib.fileset.toSource {
               root = ./.;
@@ -554,6 +562,7 @@
                 ./tests/backup.check.mjs ./web/backup.mjs
                 ./tests/keypad.check.mjs ./web/keypad.mjs
                 ./tests/persistence.check.mjs ./web/persistence.mjs
+                ./tests/icons.check.mjs ./scripts/icons.mjs ./web/index.html ./web/app.webmanifest
               ];
             };
           in pkgs.runCommand "wasmac-page-units" {
@@ -569,7 +578,8 @@
               ${src}/tests/prefs.check.mjs ${src}/tests/appledouble.check.mjs \
               ${src}/tests/diskbuild.check.mjs ${src}/tests/volume.check.mjs \
               ${src}/tests/keys.check.mjs ${src}/tests/cursor.check.mjs ${src}/tests/backup.check.mjs \
-              ${src}/tests/keypad.check.mjs ${src}/tests/persistence.check.mjs
+              ${src}/tests/keypad.check.mjs ${src}/tests/persistence.check.mjs \
+              ${src}/tests/icons.check.mjs
             touch "$out"
           '';
 

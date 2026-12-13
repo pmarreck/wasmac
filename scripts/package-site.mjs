@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { chmod, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { crc32, deflateSync } from 'node:zlib';
+import { SITE_ICONS, icon } from './icons.mjs';
 
 const [out, runtime, web, ...extras] = process.argv.slice(2);
 if (!out || !runtime || !web) {
@@ -35,41 +35,10 @@ for (const extra of extras)
   for (const entry of await readdir(extra, { withFileTypes: true }))
     if (entry.isFile()) await writeFile(join(out, entry.name), await readFile(join(extra, entry.name)));
 
-// Icons: a compact all-in-one computer in pixel art, scaled up.
-function png(size, rgb) {
-  const chunk = (kind, bytes) => {
-    const length = Buffer.alloc(4), checksum = Buffer.alloc(4), label = Buffer.from(kind);
-    length.writeUInt32BE(bytes.length);
-    checksum.writeUInt32BE(crc32(Buffer.concat([label, bytes])));
-    return Buffer.concat([length, label, bytes, checksum]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size); header.writeUInt32BE(size, 4); header[8] = 8; header[9] = 2;
-  const raw = Buffer.alloc(size * (size * 3 + 1));
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) raw.set(rgb(x, y), y * (size * 3 + 1) + 1 + x * 3);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
-}
-// 16 x 16 cells: . background, b body, s screen, w screen glow, d slot.
-const ART = [
-  '................', '...bbbbbbbbbb...', '...bssssssssb...', '...bswwwwwwsb...',
-  '...bswssssssb...', '...bswsswwssb...', '...bswssssssb...', '...bssssssssb...',
-  '...bbbbbbbbbb...', '...bbbbbbbbbb...', '...bbbbbdddbb...', '...bbbbbbbbbb...',
-  '...bbbbbbbbbb...', '....bbbbbbbb....', '................', '................',
-];
-const COLORS = { '.': [16, 16, 16], b: [214, 207, 184], s: [24, 30, 24], w: [210, 230, 210], d: [60, 56, 48] };
-const icon = (size, inset = 0) => png(size, (x, y) => {
-  const cell = (size - 2 * inset) / 16;
-  const cx = Math.floor((x - inset) / cell), cy = Math.floor((y - inset) / cell);
-  if (cx < 0 || cy < 0 || cx > 15 || cy > 15) return COLORS['.'];
-  return COLORS[ART[cy][cx]];
-});
+// Icons: a compact Macintosh in pixel art (scripts/icons.mjs).
 await mkdir(join(out, 'icons'), { recursive: true });
-await writeFile(join(out, 'icons', 'apple-touch-icon.png'), icon(180));
-await writeFile(join(out, 'icons', '192.png'), icon(192));
-await writeFile(join(out, 'icons', '512.png'), icon(512));
-await writeFile(join(out, 'icons', 'maskable.png'), icon(512, 64));
+for (const { file, art, size, scale, field } of SITE_ICONS)
+  await writeFile(join(out, 'icons', file), icon(art, size, { scale, field }));
 
 // Every file of the site except the worker, which the browser keeps itself;
 // the page as `./`.
