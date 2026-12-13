@@ -5,6 +5,7 @@ import { startMac } from './host.mjs';
 import { MacAudio } from './audio.mjs';
 import { deleteDisk, freeName, identifyDisk, listDisks, loadDisk, loadState, saveDisk, saveState } from './library.mjs';
 import { makeBackup, readBackup } from './backup.mjs';
+import { requestPersistence } from './persistence.mjs';
 import { findContents } from './archive.mjs';
 import { buildDisk, diskNameFor } from './diskbuild.mjs';
 import { createKeypad } from './keypad.mjs';
@@ -106,7 +107,9 @@ file.addEventListener('change', async () => {
 // some) on this device, as the raw volumes Executor mounts. An archive of a
 // game's files, with no disk image in it, becomes one disk holding them. A
 // disk named like one already here gets a new name rather than replacing
-// it, so the games saved on the one here survive.
+// it, so the games saved on the one here survive. Then the browser is asked
+// to keep the site's storage (web/persistence.mjs), without waiting for
+// its answer.
 async function addDisk(name, bytes) {
   const backup = await readBackup(bytes);
   if (backup) return restoreBackup(name, backup);
@@ -131,6 +134,7 @@ async function addDisk(name, bytes) {
     added.push(`${stored} (${disk.kind} volume “${disk.volumeName}”)`);
   }
   say(`Added ${added.join(', ')}.`);
+  requestPersistence();
   showShelf();
 }
 
@@ -179,6 +183,7 @@ async function restoreBackup(name, backup) {
       if (key.startsWith(SETTINGS_PREFIX) && typeof value === 'string') localStorage.setItem(key, value);
   } catch { /* private mode */ }
   say(`Restored ${count} and the saved preferences from ${name}.`);
+  requestPersistence();
   showShelf();
 }
 

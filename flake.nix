@@ -533,7 +533,8 @@
           # AppleDouble companions the page writes and reads
           # (web/appledouble.mjs), and the names of disks made of files
           # (web/diskbuild.mjs); the applications on a disk, read from its
-          # catalog (web/volume.mjs), checked against disks mkdisk made.
+          # catalog (web/volume.mjs), checked against disks mkdisk made; the
+          # request to keep the site's storage (web/persistence.mjs).
           page-units = let
             src = pkgs.lib.fileset.toSource {
               root = ./.;
@@ -552,6 +553,7 @@
                 ./tests/cursor.check.mjs ./web/cursor.mjs
                 ./tests/backup.check.mjs ./web/backup.mjs
                 ./tests/keypad.check.mjs ./web/keypad.mjs
+                ./tests/persistence.check.mjs ./web/persistence.mjs
               ];
             };
           in pkgs.runCommand "wasmac-page-units" {
@@ -567,7 +569,7 @@
               ${src}/tests/prefs.check.mjs ${src}/tests/appledouble.check.mjs \
               ${src}/tests/diskbuild.check.mjs ${src}/tests/volume.check.mjs \
               ${src}/tests/keys.check.mjs ${src}/tests/cursor.check.mjs ${src}/tests/backup.check.mjs \
-              ${src}/tests/keypad.check.mjs
+              ${src}/tests/keypad.check.mjs ${src}/tests/persistence.check.mjs
             touch "$out"
           '';
 

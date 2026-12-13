@@ -8,7 +8,10 @@
 //    a tap on it under "On this server" stores it on the device. It also
 //    offers a StuffIt archive of the tone application's files, with no
 //    disk in it: a tap unpacks it with the site's unpack.wasm, and the
-//    runtime makes a disk of the files (web/diskbuild.mjs).
+//    runtime makes a disk of the files (web/diskbuild.mjs). Adding a disk
+//    asks the browser to keep the site's storage (web/persistence.mjs);
+//    the answer never comes here, as when a Firefox player leaves the
+//    question open, and the page carries on without it, asking once.
 // 3. Playing it launches the application from the disk: the screen draws.
 // 4. A click on the menu bar opens a menu: input reaches the guest. Then
 //    Command-N from a hardware keyboard opens the Browser's New Folder
@@ -112,7 +115,14 @@ const check = (ok, what) => {
 };
 
 try {
-  page = await browser.page('', { width: 1100, height: 760, mobile: false });
+  // The browser never answers the page's request to keep its storage,
+  // and the page counts the requests it makes.
+  const unanswered = `(() => {
+    globalThis.keepRequests = 0;
+    StorageManager.prototype.persisted = () => Promise.resolve(false);
+    StorageManager.prototype.persist = () => { globalThis.keepRequests++; return new Promise(() => {}); };
+  })()`;
+  page = await browser.page(unanswered, { width: 1100, height: 760, mobile: false });
 
   // The canvas, as {width, height, pixels: [r,g,b,a,...]} sampled rows.
   const screen = () => page.evaluate(`(() => {
@@ -196,6 +206,9 @@ try {
   await page.wait(`document.querySelector('#disks .play') !== null`, 'the disk is listed');
   const status = await page.evaluate(`document.getElementById('status').textContent`);
   check(/HFS volume “Wasmac Test”/.test(status), `added from the server: ${status}`);
+  const keepRequests = () => page.evaluate(`globalThis.keepRequests`);
+  check(await keepRequests() === 1,
+        `adding a disk asks the browser to keep the site's storage, and lists the disk without its answer: ${await keepRequests()}`);
   check(JSON.stringify(await offeredNames()) === JSON.stringify([`Add ${basename(toneSit)}`]),
         'a disk on the device is no longer offered');
   await page.evaluate(`document.querySelector('#offered-disks .add').click()`);
@@ -206,6 +219,7 @@ try {
     .catch((error) => error.message);
   check(unpacked === `Added ${madeName} (HFS volume “Macintosh HD”).`,
         `a disk made of the files in a StuffIt archive: ${unpacked}`);
+  check(await keepRequests() === 1, `another disk, while the browser has yet to answer, asks nothing new: ${await keepRequests()}`);
 
   const importDisk = async (path) => {
     const { root } = await page.cdp('DOM.getDocument');
