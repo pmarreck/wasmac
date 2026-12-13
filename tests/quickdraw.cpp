@@ -333,6 +333,41 @@ TEST(QuickDraw, CopyBit8FromPlainPort)
     EXPECT_EQ(0xFF, world2.data(1,1));
 }
 
+/* An 8-bit world copied to 1 bit after its color table was recolored in
+   place, keeping its seed, as Out of This World recolors its offscreen
+   worlds' tables when it plays on a 1-bit screen ("Play slow"): CopyBits
+   maps the colors the table has now, not those of an earlier copy. */
+TEST(QuickDraw, CopyBit8To1AfterRecoloringInPlace)
+{
+    if(!hasDeepGWorlds())
+        return;
+    OffscreenWorld deep(8);
+    for(int row = 0; row < 2; row++)
+        for(int col = 0; col < 2; col++)
+            deep.data(row, col) = 5;
+    CTabHandle table = (*deep.world->portPixMap)->pmTable;
+    RGBColor black = { 0, 0, 0 }, white = { 0xFFFF, 0xFFFF, 0xFFFF };
+    (*table)->ctTable[5].rgb = black;
+
+    OffscreenWorld bw(1);
+    bw.data(0, 0) = 0;
+    bw.data(1, 0) = 0;
+    CopyBits(
+        &GrafPtr(deep.world)->portBits,
+        &GrafPtr(bw.world)->portBits,
+        &deep.r, &bw.r, srcCopy, nullptr);
+    EXPECT_EQ(0xC0, bw.data(0, 0) & 0xC0) << "pixel 5 in black";
+    EXPECT_EQ(0xC0, bw.data(1, 0) & 0xC0);
+
+    (*table)->ctTable[5].rgb = white;
+    CopyBits(
+        &GrafPtr(deep.world)->portBits,
+        &GrafPtr(bw.world)->portBits,
+        &deep.r, &bw.r, srcCopy, nullptr);
+    EXPECT_EQ(0x00, bw.data(0, 0) & 0xC0) << "pixel 5 recolored white, the seed unchanged";
+    EXPECT_EQ(0x00, bw.data(1, 0) & 0xC0);
+}
+
 TEST(QuickDraw, CopyBit32)
 {
     if(!hasDeepGWorlds())

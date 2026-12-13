@@ -46,8 +46,31 @@ image to null but kept the key; at the same size the frame's address did not
 change, so the key matched, the image stayed null, `putImageData` threw, and
 the paint loop ended. The mode change now forgets the key as well.
 
-## Still open
+## "Play slow": a conversion cached by seed alone
 
-"Play slow" (staying at 1 bit) shows only black, natively too. The game
+"Play slow" (staying at 1 bit) showed only black, natively too. The game
 draws into 8-bit GWorlds and copies them to its color window with CopyBits
-(srcCopy), about 700 times in 45 seconds, and nothing reaches the screen.
+(srcCopy). A histogram of the source at each copy showed the scene was
+there: mostly dark blues, with a few thousand lighter pixels a frame that
+map to white. The GWorlds' color table kept one seed (1, flags 0x4000)
+while the game recolored it in place: its UpdateGWorld calls changed
+nothing, and no CTabChanged or GetCTSeed was called.
+
+`convert_pixmap` (quickdraw/qPixMapConv.cpp) caches its indexed-to-indexed
+conversion table keyed on the two tables' seeds and depths. It was built
+at the first copy from the colors the table held then, and the unchanged
+seed kept it for every later copy: every pixel came out black. With the
+cache disabled the picture appeared. As far as we know Color QuickDraw maps
+the source's colors at each copy, so on a Mac the recolored table is used
+(the dual-mode test below checks this when run there). The cache now also
+keeps the source colors it was built from and rebuilds when they differ. The other conversions (to and from direct colors) do not keep
+their table across calls.
+
+At 1 bit the intro is mostly black anyway (a night scene, srcCopy without
+dithering), with the doors' edges and the slope's highlights in white;
+256 colors is the way to play. Test: `QuickDraw.CopyBit8To1AfterRecoloringInPlace`
+(tests/quickdraw.cpp, dual-mode, so a run on a Mac checks the claim).
+
+Executor's own Palette2CTab sets the table's seed to 0 rather than a new
+seed; the game does not depend on it (its GWorlds never took that table),
+so it is left as it is.

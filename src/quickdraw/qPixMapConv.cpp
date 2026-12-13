@@ -27,6 +27,32 @@ static depthconv_func_t conversion_func = nullptr;
 static int32_t cached_src_bpp = -1, cached_dst_bpp = -1;
 static GUEST<int32_t> cached_src_seed_x = -1, cached_dst_seed_x = -1;
 
+/* The source colors the cached indirect-to-indirect conversion was made
+   from.  A program may recolor a color table in place and keep its seed
+   (Out of This World recolors its offscreen worlds' tables that way when
+   it plays on a 1-bit screen), and CopyBits maps the colors the source
+   has at each copy, so the seed alone does not say the cache still holds. */
+static ColorSpec cached_src_colors[256];
+static int cached_src_color_count = -1;
+
+static int colors_to_compare(CTabHandle table)
+{
+    return std::clamp(int(CTAB_SIZE(table)) + 1, 0, 256);
+}
+
+static bool same_src_colors(CTabHandle table)
+{
+    const int count = colors_to_compare(table);
+    return count == cached_src_color_count
+        && !memcmp(cached_src_colors, CTAB_TABLE(table), count * sizeof(ColorSpec));
+}
+
+static void remember_src_colors(CTabHandle table)
+{
+    cached_src_color_count = colors_to_compare(table);
+    memcpy(cached_src_colors, CTAB_TABLE(table), cached_src_color_count * sizeof(ColorSpec));
+}
+
 static ITabHandle target_itab;
 
 rgb_spec_t Executor::mac_16bpp_rgb_spec, Executor::mac_32bpp_rgb_spec;
@@ -389,6 +415,7 @@ void Executor::convert_pixmap(const PixMap *src, PixMap *dst,
 
             if(src_bpp != cached_src_bpp || dst_bpp != cached_dst_bpp
                || src_seed_x != cached_src_seed_x || dst_seed_x != cached_dst_seed_x
+               || !same_src_colors(src->pmTable)
                || conv_table)
             {
                 if(conv_table)
@@ -444,6 +471,7 @@ void Executor::convert_pixmap(const PixMap *src, PixMap *dst,
                     /* Remember the specs for the table we just created. */
                     cached_src_seed_x = src_seed_x;
                     cached_dst_seed_x = dst_seed_x;
+                    remember_src_colors(src_table);
                 }
             }
             break;
