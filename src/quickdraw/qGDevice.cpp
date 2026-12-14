@@ -20,6 +20,8 @@
 #include <base/functions.impl.h>
 #include <util/handle_vector.h>
 #include <quickdraw/region.h>
+#include <slot/declrom.h>
+#include <slot/screendriver.h>
 
 #include <iostream>
 
@@ -70,8 +72,11 @@ static void gd_setup_main_device()
         GD_FLAGS(gd) &= ~(1 << gdDevType);
 
     GD_TYPE(gd) = (bpp > 8 ? directType : clutType);
-    /* The mode a program compares with the one it wants. */
-    GD_MODE(gd) = mode_from_bpp(bpp);
+    /* The screen's card numbers its modes (slot/declrom.h); gdMode is the
+     * one a program compares with the mode it wants. */
+    slot::describeScreen();
+    uint8_t mode = slot::modeForDepth(bpp);
+    GD_MODE(gd) = mode ? mode : mode_from_bpp(bpp);
 
     pixmap_set_pixel_fields(*gd_pixmap, bpp);
 
@@ -142,6 +147,9 @@ static void gd_allocate_main_device(void)
 
     gd_setup_main_device();
 
+    /* The screen's video driver, which a program finds the screen's card
+     * through. */
+    GD_REF_NUM(graphics_device) = slot::openScreenDriver();
 
     /* add ourselves to the device list */
     GD_NEXT_GD(graphics_device) = LM(DeviceList);

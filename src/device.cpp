@@ -18,6 +18,7 @@
 #include <file/file.h>
 #include <rsys/serial.h>
 #include <rsys/mactcp.h>
+#include <slot/screendriver.h>
 #include <base/cpu.h>
 #include <base/functions.impl.h>
 
@@ -282,6 +283,7 @@ static void InitBuiltinDrivers()
 {
     InitSerialDriver();
     InitMacTCPDriver();
+    slot::registerScreenDriver();
 }
 
 /*

@@ -60,6 +60,10 @@ set(NATIVE_TEST_SOURCES
         palettemgr.cpp
         # The main screen's GDevice: its mode across a change of depth.
         gdevice.cpp
+        # The Slot Manager over the screen card's declaration ROM.
+        slot_manager.cpp
+        # The main screen's video driver; changes the screen's depth.
+        screen_driver.cpp
         # The screen's memory across a change of mode (vdriver/vdriver.cpp).
         framebuffer.cpp
         prefs_config_names.cpp

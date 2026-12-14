@@ -93,7 +93,7 @@ the front-end. `windRootless.cpp` determines per-window compositing geometry.
 - **`Framebuffer`**: pixel buffer + geometry. Owned by `VideoDriver` and shared with
   the QuickDraw layer via low-memory globals that point into `Framebuffer::data`.
 - **`DirtyRects::Rect`**: `{top, left, bottom, right}` in screen-pixel coordinates.
-- **`vdriver_color_t`**: `{red, green, blue}` each 16-bit, for colour table entries
+- **`vdriver_color_t`**: `{red, green, blue}` each 16-bit, for color table entries
   passed to `updateScreen`.
 
 ## Key Functions / Methods
@@ -114,7 +114,7 @@ the front-end. `windRootless.cpp` determines per-window compositing geometry.
 
 - **Thread safety**: `EventSink` is the only object in the video subsystem designed
   for cross-thread use. The `Framebuffer` pixel buffer is written exclusively on the
-  emulator thread and read on the GUI thread; the dirty-rect list is the synchronisation
+  emulator thread and read on the GUI thread; the dirty-rect list is the synchronization
   mechanism between the two.
 - **Minimum resolution**: `VDRIVER_MIN_SCREEN_WIDTH = 512`, `VDRIVER_MIN_SCREEN_HEIGHT = 342`
   (matching the original 512×342 Mac screen). Front-ends should reject smaller sizes.
@@ -148,3 +148,36 @@ the front-end. `windRootless.cpp` determines per-window compositing geometry.
   advertise `wp_viewporter`, the option has no effect there.
 - Adding a new front-end requires: subclassing `VideoDriver`, implementing all pure
   virtual methods, and adding a CMake option in `src/config/front-ends/`.
+
+## The screen's card and its Mac driver
+
+A Macintosh II-class Mac finds its screen through a video card: the main
+GDevice's `gdRefNum` names the card's driver, the driver's DCE names the
+card's slot, and the card's declaration ROM lists its modes. Executor
+describes one such card so programs that look for it find it (Crystal
+Quest 2.2c does, before it sets its color mode).
+
+- `src/slot/declrom.cpp` builds the card's declaration ROM in the system
+  heap: slot 0 (a Quadra 610's built-in video), a board sResource, and a
+  display sResource (catDisplay, typeVideo, drSwApple, DrvrHW `0x4578`)
+  with one mode list per depth the front end accepts, numbered from 0x80,
+  each with its VPBlock. It is rebuilt in place each time the main device
+  is set up, so it follows the screen's size. The main device's `gdMode`
+  is the card's mode for its depth.
+- `src/slot/slotmanager.cpp` is `_SlotManager` over that ROM: SReadByte,
+  SReadWord, SReadLong, SGetCString, SGetBlock, SFindStruct, SReadStruct,
+  SNextsRsrc, SNextTypeSRsrc, SRsrcInfo, SCkCardStatus, SReadDrvrName and
+  SFindDevBase. A pointer outside the ROM is refused (smBadsPtrErr); other
+  selectors still answer smEmptySlot.
+- `src/slot/screendriver.cpp` is the card's driver,
+  `.Display_Video_Apple_Executor` (refnum -47), open from start-up with an
+  AuxDCE-sized DCE (`dCtlSlot` 0, `dCtlSlotId` 0x80). Control: cscSetMode
+  (through SetDepth), cscSetEntries (the screen's colors), cscSetGray,
+  cscSetGamma and cscKillIO. Status: cscGetMode, cscGetEntries,
+  cscGetPages, cscGetBaseAddr and cscGetGray. Anything else answers
+  controlErr or statusErr.
+
+Before the card, `gdRefNum` was 0, so a program that read the screen
+driver's DCE read the long before `UTableBase`. Tests:
+`tests/slot_manager.cpp`, `tests/screen_driver.cpp`. Background:
+`docs/plan_context/virtual-video-card.md`.

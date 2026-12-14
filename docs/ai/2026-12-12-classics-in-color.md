@@ -42,14 +42,17 @@ died. FillC* now draws nothing for a nil handle, with a warning. Tests:
 After Continue the game runs in color: title, instructions and its demo
 (waves 1 and 2) look right natively at 640 x 480, 256 colors.
 
-Still open: the alert itself. The routine at CODE 1 0x712e reads the
-main device's slot (gdRefNum's DCE, dCtlSlot), asks `SNextTypeSRsrc` for
-a display sResource (catDisplay, typeVideo, drSwApple), then for modes
+The alert came from the routine at CODE 1 0x712e. It reads the main
+device's slot (gdRefNum's DCE, dCtlSlot), asks `SNextTypeSRsrc` for a
+display sResource (catDisplay, typeVideo, drSwApple), then for modes
 0x80 to 0x97 `SFindStruct` and `SGetBlock` the VPBlock and records each
 indexed mode's depth (vpCmpCount 1, vpPixelSize = vpCmpSize). The
 routine at 0x7200 compares the wanted mode with the device's gdMode and
-switches only when they differ. A Slot Manager that describes a card
-whose 8-bit mode is the current gdMode would let it skip the switch.
+switches only when they differ. Executor now describes the screen's card
+and opens its driver as the main device's gdRefNum
+(docs/subsystems/video-driver.md), and gdMode follows the depth, so at
+256 colors the game finds its mode already set and starts at its title
+without the alert.
 
 ### Its sound: the Macintosh Plus sound buffer
 

@@ -508,6 +508,12 @@ set(mman_sources
 )
 source_group(MMan FILES ${mman_sources})
 
+set(slot_sources
+    slot/declrom.h slot/screendriver.h slot/slotmanager.h
+    slot/declrom.cpp slot/screendriver.cpp slot/slotmanager.cpp
+)
+source_group(Slot FILES ${slot_sources})
+
 set(time_sources
         time/time.h
         time/tickspin.h
@@ -668,7 +674,7 @@ source_group(APIHeaders FILES ${api_headers})
 source_group(StructDump FILES ${structdump_sources})
 source_group(TrapEntries FILES ${trap_entry_sources})
 
-set(sources ${base_sources} ${mman_sources} ${vdriver_sources}
+set(sources ${base_sources} ${mman_sources} ${slot_sources} ${vdriver_sources}
     ${control_sources}
     ${ctl_sources} ${dial_sources} 
     ${list_sources} ${menu_sources}

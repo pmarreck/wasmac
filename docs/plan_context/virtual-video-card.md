@@ -68,3 +68,25 @@ csCode 6 (cscSetGray) and 3 (cscSetEntries), and further codes after that.
 
 The second stage changes what every program sees of the main screen, so
 it needs the third stage's checks before it ships.
+
+## Status (2026-12-14)
+
+All three stages are done. With the card, Crystal Quest 2.2c at 640 x 480
+and 256 colors makes 14 Slot Manager calls (SNextTypeSRsrc, then SFindStruct
+and SGetBlock for six modes and the SFindStruct that ends them) and starts
+at its title; without it, one call answers smEmptySlot and the game alerts.
+In the browser (headless Chromium, the site built from the same tree) it
+starts the same way and reaches its instructions in color.
+
+The other games were run natively on both builds with the same steps
+(Continue on Executor's 32-bit warning, frames at 7 and 12 seconds):
+Shufflepuck Cafe, Prince of Persia 1 and 2, Armor Alley, A-10 Attack!, Out
+of This World, Maelstrom, EV Override and Hellcats. None calls the Slot
+Manager or the screen driver in that time. Where a pair of frames differed
+(EV Override, Hellcats, Prince of Persia 2, Shufflepuck), a second run of
+each build matched, or the control differed as much from its own first
+run: start-up timing, not the card.
+
+Along the way: `gdMode` did not follow SetDepth (fixed first, with its own
+test), and the Virtual Memory Manager tests ran only their first selector,
+because rewritten code ran syn68k's old translation (they now discard it).

@@ -304,18 +304,6 @@ RAW_68K_IMPLEMENTATION(IMVI_LowerText)
     RTS();
 }
 
-/*
- * This is just to trick out NIH Image... it's really not supported
- */
-
-/* #warning SlotManager not properly implemented */
-
-RAW_68K_IMPLEMENTATION(SlotManager)
-{
-    EM_D0 = -300; /* smEmptySlot */
-    RTS();
-}
-
 RAW_68K_IMPLEMENTATION(WackyQD32Trap)
 {
     gui_fatal("This trap shouldn't be called");
