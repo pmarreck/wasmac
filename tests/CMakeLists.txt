@@ -58,6 +58,8 @@ set(NATIVE_TEST_SOURCES
         launch_failure.cpp
         # Animated palette entries; changes the screen's depth.
         palettemgr.cpp
+        # The main screen's GDevice: its mode across a change of depth.
+        gdevice.cpp
         # The screen's memory across a change of mode (vdriver/vdriver.cpp).
         framebuffer.cpp
         prefs_config_names.cpp
