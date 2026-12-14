@@ -140,6 +140,12 @@ back to IndexedDB when it is hidden or closed.
   distinguishes sound from silence.
 - `scripts/chromium-play.mjs` plays a local disk in Chromium and saves frames,
   for checking a game by eye; it is not a committed test.
+- `scripts/measure/` holds page scripts that `chromium-play.mjs` evaluates
+  during a run: `rates.js` (animation frames, rectangles, presents and
+  paints per second) and `latency-install.js` with `latency-report.js` (a
+  pointer move to the present and the paint that show it).
+  `shufflepuck-latency.mjs` runs them against Shufflepuck Café 1.0; the
+  results are in `docs/ai/2026-12-11-shufflepuck-in-chromium.md`.
 
 `executor-tool mkdisk IMAGE NAME FILE...` makes an HFS image from host files,
 resource forks and Finder information included. `executor-tool install IMAGE
