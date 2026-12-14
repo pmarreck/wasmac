@@ -69,7 +69,8 @@ their table across calls.
 At 1 bit the intro is mostly black anyway (a night scene, srcCopy without
 dithering), with the doors' edges and the slope's highlights in white;
 256 colors is the way to play. Test: `QuickDraw.CopyBit8To1AfterRecoloringInPlace`
-(tests/quickdraw.cpp, dual-mode, so a run on a Mac checks the claim).
+(tests/quickdraw_copybits.cpp, dual-mode, so a run on a Mac checks the
+claim).
 
 Executor's own Palette2CTab sets the table's seed to 0 rather than a new
 seed; the game does not depend on it (its GWorlds never took that table),

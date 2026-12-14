@@ -2,7 +2,8 @@
 
 Two QuickDraw faults kept early color games from playing at 256 colors.
 Both were found by running the games natively with `--logtraps` and a
-control socket, then reproduced in `tests/quickdraw.cpp`.
+control socket, then reproduced in `tests/quickdraw_copybits.cpp` and
+`tests/quickdraw.cpp`.
 
 ## Armor Alley: CopyBits colorized deep copies from a plain port
 
