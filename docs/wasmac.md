@@ -64,7 +64,14 @@ white, 16 colors, 256 colors or thousands), and its screen size (512 x 342,
 as the first Macintoshes had, 640 x 480, 800 x 600 or 1024 x 768); black and
 white at 512 x 342 until chosen, and color games of the Macintosh II era
 want 256 colors at 640 x 480. The options also export the disk, with the
-games saved on it, and remove it from the device. The address can still ask
+games saved on it, and remove it from the device. A disk no larger than a
+floppy (1440K), which may be a player's image of an original floppy, can
+also be installed on a hard disk, for a game that refuses to run from its
+floppy: Executor makes a "Macintosh HD" with everything on the floppy in a
+folder named like it, as its owner would have installed it
+(`wasmac_install_disk`, from `src/file/hostdisk.cpp`, leaving out the
+floppy's own Finder desktop files). The installed disk joins the shelf as
+"Name (installed)" on the floppy's screen, and the floppy stays. The address can still ask
 for any screen, as `?screen=800x600&depth=8` does (sizes from 512 x 342 to
 1600 x 1200; depths 1, 2, 4, 8 and 16 bits). There is no PowerPC: Executor
 runs a fat program's 68K code and refuses a PowerPC-only one.

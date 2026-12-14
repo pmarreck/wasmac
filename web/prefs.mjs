@@ -98,6 +98,11 @@ export function createPrefs(storage, { commandKey: hostCommandKey = 'alt' } = {}
       if (!sizeOf(size)) throw new Error(`no ${size} screen`);
       choose(disk, { ...chosenScreen(disk), size });
     },
+    // Gives `to` the screen chosen for `from`, as for a disk installed
+    // from it.
+    copyScreen(from, to) {
+      choose(to, chosenScreen(from));
+    },
     // The program chosen to run from `disk` (its path on the disk), if it
     // is still among `applications` (web/volume.mjs); else null.
     program(disk, applications) {

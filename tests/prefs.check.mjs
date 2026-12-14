@@ -46,6 +46,16 @@ test('each disk keeps its own colors and screen size; others play black and whit
   assert.deepEqual(prefs.screen('Game.dsk'), { width: 512, height: 342, depth: 1 });
 });
 
+test('a disk installed from another plays on the screen chosen for that one', () => {
+  const prefs = createPrefs(storage());
+  prefs.setDepth('Hellcats.dsk', 8);
+  prefs.setSize('Hellcats.dsk', '640x480');
+  prefs.copyScreen('Hellcats.dsk', 'Hellcats (installed).dsk');
+  assert.deepEqual(prefs.screen('Hellcats (installed).dsk'), { width: 640, height: 480, depth: 8 });
+  prefs.copyScreen('Unset.dsk', 'Unset (installed).dsk');
+  assert.deepEqual(prefs.screen('Unset (installed).dsk'), { width: 512, height: 342, depth: 1 });
+});
+
 test('the colors and sizes offered are the 68K Mac\'s', () => {
   assert.deepEqual(DEPTHS.map((d) => d.depth), [1, 4, 8, 16]);
   assert.deepEqual(SIZES.map((s) => s.size), ['512x342', '640x480', '800x600', '1024x768']);

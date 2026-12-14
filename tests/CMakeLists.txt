@@ -40,6 +40,8 @@ set(NATIVE_TEST_SOURCES
         files_internal.cpp guestvalues.cpp cpu.cpp
         # A disk image as the application argument.
         diskimageapp.cpp
+        # A floppy's image installed on a new hard disk (file/hostdisk.cpp).
+        install_disk.cpp
         # The old Sound Driver, driven through its mixer entry point.
         sound_legacy.cpp
         # SndPlayDoubleBuffer through the mixer and in pretend mode.
@@ -139,8 +141,9 @@ else()
     set(GOOGLETEST_VERSION 1.9.0)
     add_subdirectory(googletest/googletest)
     
-    # mkvol formats the HFS images diskimageapp.cpp launches from.
-    target_link_libraries(tests gtest romlib mkvol)
+    # mkvol formats the HFS images diskimageapp.cpp launches from;
+    # hostdisk installs the floppies install_disk.cpp makes.
+    target_link_libraries(tests gtest romlib mkvol hostdisk)
     target_compile_definitions(tests PRIVATE -DEXECUTOR)
     target_compile_definitions(tests PRIVATE EXECUTOR_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
     if(CMAKE_COMPILER_IS_GNUCXX)

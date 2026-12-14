@@ -173,6 +173,20 @@ uint64_t treeBytes(const FSSpec &listed)
     return forkSize(f, false) + forkSize(f, true);
 }
 
+/* Makes the folder `name` in folder `dirID` of volume `vRefNum`, and
+ * returns its ID. `path` names it in the error. */
+LONGINT createFolder(INTEGER vRefNum, LONGINT dirID, ConstStringPtr name, const std::string &path)
+{
+    HParamBlockRec pb = {};
+    pb.fileParam.ioNamePtr = (StringPtr)name;
+    pb.fileParam.ioVRefNum = vRefNum;
+    pb.fileParam.ioDirID = dirID;
+    OSErr err = PBDirCreate(&pb, false);
+    if(err != noErr)
+        fail("cannot create the folder '" + path + "' (" + std::to_string(err) + ")");
+    return pb.fileParam.ioDirID;  // the new folder's ID comes back here
+}
+
 /* Copies `listed` into folder `dirID` of volume `vRefNum`: a file with its
  * forks and Finder information, or a folder with everything in it. `path`
  * names it for the listing. */
@@ -184,14 +198,7 @@ void copyTree(const FSSpec &spec, INTEGER vRefNum, LONGINT dirID, const std::str
     FSSpec f = spec;
     if(auto id = folderID(f))
     {
-        HParamBlockRec pb = {};
-        pb.fileParam.ioNamePtr = (StringPtr)f.name;
-        pb.fileParam.ioVRefNum = vRefNum;
-        pb.fileParam.ioDirID = dirID;
-        OSErr err = PBDirCreate(&pb, false);
-        if(err != noErr)
-            fail("cannot create the folder '" + path + "' (" + std::to_string(err) + ")");
-        LONGINT created = pb.fileParam.ioDirID;  // the new folder's ID comes back here
+        LONGINT created = createFolder(vRefNum, dirID, f.name, path);
         listed(path + ":");
         for(const FSSpec &child : contents(f.vRefNum, *id))
             copyTree(child, vRefNum, created, path + ":" + pstring(child.name), listed);
@@ -231,25 +238,28 @@ std::optional<INTEGER> mount(const std::string &image)
         return std::nullopt;
     return INTEGER(vcb->vcbVRefNum);
 }
+
+/* Whether `f`, at a volume's root, is the Finder's database of that
+ * volume (System 6's Desktop file, System 7's Desktop DB and Desktop DF):
+ * the volume's, not part of what is on it. Known by type and creator, as
+ * the names may be translated. */
+bool desktopDatabase(const FSSpec &spec)
+{
+    FSSpec f = spec;  // on the stack, for the trap
+    FInfo info;
+    if(HGetFInfo(f.vRefNum, f.parID, f.name, &info) != noErr)
+        return false;
+    OSType type = info.fdType, creator = info.fdCreator;
+    return (type == "FNDR"_4 && creator == "ERIK"_4)
+        || ((type == "BTFL"_4 || type == "DTFL"_4) && creator == "DMGR"_4);
 }
 
-void Executor::makeDisk(const std::string &image, const std::string &volumeName,
-                        const std::vector<std::string> &paths,
-                        const std::function<void(const std::string &)> &listed)
+/* Formats a new HFS image at `image`, named `volumeName`, with room for
+ * `bytes` of files, and mounts it. */
+INTEGER formatAndMount(const std::string &image, const std::string &volumeName, uint64_t bytes)
 {
     if(volumeName.empty() || volumeName.size() > 27)
         fail("a volume name has 1 to 27 characters");
-
-    std::vector<FSSpec> files;
-    uint64_t bytes = 0;
-    for(const std::string &path : paths)
-    {
-        auto spec = cmdlinePathToFSSpec(path);
-        if(!spec)
-            fail("cannot find '" + path + "'");
-        files.push_back(*spec);
-        bytes += treeBytes(*spec);
-    }
 
     /* Room for the files plus the volume's own structures, generously. */
     uint64_t sectors = (bytes + bytes / 8 + 128 * 1024) / sectorBytes + 1;
@@ -264,10 +274,65 @@ void Executor::makeDisk(const std::string &image, const std::string &volumeName,
     auto vRefNum = mount(image);
     if(!vRefNum)
         fail("the new image did not mount");
+    return *vRefNum;
+}
 
-    for(const FSSpec &spec : files)
-        copyTree(spec, *vRefNum, rootDirID, pstring(spec.name), listed);
-
-    if(UnmountVol(nullptr, *vRefNum) != noErr)
+void unmount(INTEGER vRefNum)
+{
+    if(UnmountVol(nullptr, vRefNum) != noErr)
         fail("could not write the volume back");
+}
+}
+
+void Executor::makeDisk(const std::string &image, const std::string &volumeName,
+                        const std::vector<std::string> &paths,
+                        const std::function<void(const std::string &)> &listed)
+{
+    std::vector<FSSpec> files;
+    uint64_t bytes = 0;
+    for(const std::string &path : paths)
+    {
+        auto spec = cmdlinePathToFSSpec(path);
+        if(!spec)
+            fail("cannot find '" + path + "'");
+        files.push_back(*spec);
+        bytes += treeBytes(*spec);
+    }
+
+    INTEGER vRefNum = formatAndMount(image, volumeName, bytes);
+    for(const FSSpec &spec : files)
+        copyTree(spec, vRefNum, rootDirID, pstring(spec.name), listed);
+    unmount(vRefNum);
+}
+
+void Executor::installDisk(const std::string &image, const std::string &volumeName,
+                           const std::string &floppy,
+                           const std::function<void(const std::string &)> &listed)
+{
+    auto from = mount(floppy);
+    if(!from)
+        fail("'" + floppy + "' is not a Mac volume this can read");
+
+    /* The floppy's own name, for the folder its files go in. */
+    Str255 name = { 0 };
+    HParamBlockRec pb = {};
+    pb.volumeParam.ioNamePtr = name;
+    pb.volumeParam.ioVRefNum = *from;
+    if(PBHGetVInfo(&pb, false) != noErr || name[0] == 0)
+        fail("cannot read the name of '" + floppy + "'");
+
+    std::vector<FSSpec> files = contents(*from, rootDirID);
+    std::erase_if(files, desktopDatabase);  // the new disk makes its own
+    uint64_t bytes = 0;
+    for(const FSSpec &spec : files)
+        bytes += treeBytes(spec);
+
+    INTEGER vRefNum = formatAndMount(image, volumeName, bytes);
+    std::string folder = pstring(name);
+    LONGINT folderID = createFolder(vRefNum, rootDirID, name, folder);
+    listed(folder + ":");
+    for(const FSSpec &spec : files)
+        copyTree(spec, vRefNum, folderID, folder + ":" + pstring(spec.name), listed);
+    unmount(vRefNum);
+    unmount(*from);
 }

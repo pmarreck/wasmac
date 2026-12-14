@@ -30,7 +30,10 @@
 //    input: the page finds it, stores the raw volume, the application
 //    starts, and sound it writes to the old Sound Driver reaches Web Audio.
 //    Then the disk made of the archive's files plays the tone too: the
-//    application kept its type, creator and resource fork. Then a disk of
+//    application kept its type, creator and resource fork. The tone
+//    floppy's options offer to install it on a hard disk (a disk the page
+//    made offers no such thing), and the installed disk, the floppy's
+//    files in a folder named like it, plays the tone too. Then a disk of
 //    three programs, whose first (the one Executor finds first) is not the
 //    tone: the page asks which to run, runs the one picked, and remembers
 //    it the next time.
@@ -430,6 +433,36 @@ try {
   await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
   const fromFiles = await tapAndListen(madeName);
   check(fromFiles.heard, `the disk made of the archive's files plays the tone: ${JSON.stringify(fromFiles.audio)}`);
+
+  // The tone floppy installed on a hard disk (web/diskbuild.mjs): offered
+  // in a floppy's options, not in those of a disk the page made; the
+  // installed disk holds the floppy's files in a folder named like it, and
+  // plays the tone.
+  await page.navigate(server.url);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back', 30000);
+  const offersInstall = async (diskName) => {
+    await tap(`() => document.querySelector('#disks .options[aria-label="Options for ${diskName}"]')`,
+              `${diskName}'s options`);
+    await page.wait(`document.getElementById('disk-dialog').open`, `${diskName}'s options open`, 30000);
+    return page.evaluate(`!document.getElementById('install-disk').hidden`);
+  };
+  const madeOffers = await offersInstall(madeName);
+  await page.evaluate(`document.getElementById('disk-dialog').close()`);
+  const floppyOffers = await offersInstall(name);
+  check(floppyOffers && !madeOffers,
+        `a floppy's options offer to install it, a disk the page made does not: ${JSON.stringify({ floppyOffers, madeOffers })}`);
+  await tap(`() => document.getElementById('install-disk')`, 'the install button');
+  const installed = 'wasmac-tone (installed).dsk';
+  const fromInstalled = await tapAndListen(installed);
+  const onDisk = await page.evaluate(`Promise.all(['library.mjs', 'volume.mjs'].map((m) => import(new URL(m, location.href).href)))
+    .then(async ([{ identifyDisk, loadDisk }, { applications }]) => {
+      const floppy = identifyDisk(await loadDisk('${name}')), disk = identifyDisk(await loadDisk('${installed}'));
+      return { floppy: floppy.volumeName, volume: disk.volumeName, apps: applications(disk.volume).map((a) => a.path) };
+    })`);
+  check(onDisk.volume === 'Macintosh HD' && onDisk.apps.length > 0
+        && onDisk.apps.every((path) => path.startsWith(`${onDisk.floppy}:`)),
+        `the installed disk holds the floppy's files in a folder named like it: ${JSON.stringify(onDisk)}`);
+  check(fromInstalled.heard, `the installed disk plays the tone: ${JSON.stringify(fromInstalled.audio)}`);
 
   // A disk of several programs: asked once, then remembered.
   await page.navigate(server.url);

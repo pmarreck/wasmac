@@ -183,6 +183,38 @@ void BrowserVideoDriver::setTitle(const std::string &name)
            name.c_str());
 }
 
+namespace
+{
+void printListed(const std::string &path)
+{
+    std::printf("%s\n", path.c_str());
+}
+
+/* Runs `work` in a runtime kept for file work, starting Executor for it the
+ * first time. Returns 0, or 1 with `what` and the reason on stderr. */
+template<typename Work>
+int fileWork(const char *what, Work work)
+{
+    static bool started = false;
+    char stackMarker;  // see initForFileWork
+    try
+    {
+        if(!started)
+        {
+            Executor::initForFileWork(&stackMarker);
+            started = true;
+        }
+        work();
+        return 0;
+    }
+    catch(const std::exception &error)
+    {
+        std::fprintf(stderr, "%s: %s\n", what, error.what());
+        return 1;
+    }
+}
+}
+
 /* The page's entry points.  They run while the page has control and only
  * queue work for the emulator (EventSink uses runOnEmulatorThread). */
 extern "C" {
@@ -270,23 +302,20 @@ EMSCRIPTEN_KEEPALIVE void wasmac_quit()
  * 1 with the reason on stderr. */
 EMSCRIPTEN_KEEPALIVE int wasmac_make_disk(const char *image, const char *volumeName, const char *source)
 {
-    static bool started = false;
-    char stackMarker;  // see initForFileWork
-    try
-    {
-        if(!started)
-        {
-            Executor::initForFileWork(&stackMarker);
-            started = true;
-        }
-        Executor::makeDisk(image, volumeName, { source },
-                           [](const std::string &path) { std::printf("%s\n", path.c_str()); });
-        return 0;
-    }
-    catch(const std::exception &error)
-    {
-        std::fprintf(stderr, "wasmac_make_disk: %s\n", error.what());
-        return 1;
-    }
+    return fileWork("wasmac_make_disk", [&] {
+        Executor::makeDisk(image, volumeName, { source }, printListed);
+    });
+}
+
+/* Makes an HFS image at `image`, named `volumeName`, with the disk image at
+ * `floppy` installed on it: everything on the floppy, in a folder named
+ * like the floppy's volume (Executor::installDisk). For a runtime whose main
+ * has not run, as wasmac_make_disk. Returns 0, or 1 with the reason on
+ * stderr. */
+EMSCRIPTEN_KEEPALIVE int wasmac_install_disk(const char *image, const char *volumeName, const char *floppy)
+{
+    return fileWork("wasmac_install_disk", [&] {
+        Executor::installDisk(image, volumeName, floppy, printListed);
+    });
 }
 }

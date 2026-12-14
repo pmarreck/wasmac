@@ -7,7 +7,7 @@ import { deleteDisk, freeName, identifyDisk, listDisks, loadDisk, loadState, sav
 import { makeBackup, readBackup } from './backup.mjs';
 import { requestPersistence } from './persistence.mjs';
 import { findContents } from './archive.mjs';
-import { buildDisk, diskNameFor } from './diskbuild.mjs';
+import { buildDisk, diskNameFor, installable, installDisk, installedName } from './diskbuild.mjs';
 import { createKeypad } from './keypad.mjs';
 import { defaultCommandKey, hostKind, isFullscreenKey } from './keys.mjs';
 import { createPrefs, screenFor } from './prefs.mjs';
@@ -205,12 +205,15 @@ $('open-settings').addEventListener('click', () => {
 });
 
 // A disk's options: which of its programs runs (when it holds several),
-// its screen, and removing it.
+// its screen, installing it on a hard disk (when it may be a floppy), and
+// removing it.
 let optionsFor = null;
 async function showDiskOptions(name) {
   optionsFor = name;
   $('disk-title').textContent = labelName(name);
   const bytes = await loadDisk(name);
+  const disk = bytes && identifyDisk(bytes);
+  $('install-disk').hidden = !(disk && installable(bytes, disk.volumeName));
   const apps = bytes ? applications(bytes) : [];
   $('disk-program').hidden = apps.length < 2;
   if (apps.length > 1)
@@ -247,6 +250,27 @@ function chooseProgram(apps) {
     dialog.showModal();
   });
 }
+// Installs the disk `name` on a new hard disk, as its owner would install
+// a game from its floppy (web/diskbuild.mjs), for a game that refuses to
+// run from its original floppy. The floppy stays, and the new disk plays
+// on the screen chosen for it.
+async function installFloppy(name) {
+  const bytes = name && await loadDisk(name);
+  if (!bytes) return;
+  $('disk-dialog').close();
+  say(`Installing ${labelName(name)} on a hard disk…`);
+  const { default: createExecutor } = await import('./executor.mjs');
+  const image = await installDisk({ createExecutor, floppy: bytes });
+  if (!identifyDisk(image)) throw new Error(`The hard disk made of ${labelName(name)} did not come out right.`);
+  const taken = new Set((await listDisks()).map((disk) => disk.name));
+  const stored = freeName(installedName(labelName(name)), taken);
+  await saveDisk(stored, image);
+  prefs.copyScreen(name, stored);
+  say(`Installed ${labelName(name)} on a hard disk: ${labelName(stored)}.`);
+  requestPersistence();
+  showShelf();
+}
+$('install-disk').addEventListener('click', () => installFloppy(optionsFor).catch((error) => say(error.message)));
 $('export-disk').addEventListener('click', async () => {
   const bytes = optionsFor && await loadDisk(optionsFor);
   if (bytes) download(optionsFor, bytes);

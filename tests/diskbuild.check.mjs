@@ -1,8 +1,10 @@
-// web/diskbuild.mjs: the names of a disk made of an archive's files. (The
-// disk itself is made by the runtime; the page test makes and plays one.)
+// web/diskbuild.mjs: the names of a disk made of an archive's files, and
+// which disks the page offers to install on a hard disk. (The disks
+// themselves are made by the runtime; tests/install_disk.cpp checks the
+// installing, and the page test makes, installs and plays them.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diskNameFor, VOLUME_NAME } from '../web/diskbuild.mjs';
+import { diskNameFor, FLOPPY_BYTES, installable, installedName, VOLUME_NAME } from '../web/diskbuild.mjs';
 
 const file = (path) => ({ path });
 
@@ -28,4 +30,17 @@ test('the volume is a hard disk, never the game\'s own name', () => {
   // original floppy, which is also its folder's name.
   assert.equal(VOLUME_NAME, 'Macintosh HD');
   assert.notEqual(diskNameFor('hellcats.sit', [file('Hellcats/Hellcats')]), VOLUME_NAME);
+});
+
+test('a disk no larger than a floppy, not made by the page, may be installed', () => {
+  const volume = (bytes) => new ArrayBuffer(bytes);
+  assert.equal(installable(volume(819200), 'Hellcats'), true);          // 800K
+  assert.equal(installable(volume(409600), 'Dark Castle'), true);       // 400K
+  assert.equal(installable(volume(FLOPPY_BYTES), 'Big Floppy'), true);  // 1440K
+  assert.equal(installable(volume(FLOPPY_BYTES + 512), 'A Hard Disk'), false);
+  assert.equal(installable(volume(819200), VOLUME_NAME), false);        // the page's own
+});
+
+test('the installed copy is named after the floppy', () => {
+  assert.equal(installedName('Hellcats'), 'Hellcats (installed).dsk');
 });
