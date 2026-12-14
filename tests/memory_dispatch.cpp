@@ -34,11 +34,14 @@ protected:
     }
 
     /* Runs MOVEQ #selector,D0; trap; RTS with A0 and A1 set, and returns
-     * the result in D0. */
+     * the result in D0.  The code is rewritten for each call, so its old
+     * translation goes first, as a program flushes the cache after writing
+     * code; without that, every call ran the first call's selector. */
     int16_t call(uint16_t trap, int selector, uint32_t a0, uint32_t a1)
     {
         const uint16_t words[] = { uint16_t(0x7000 | (selector & 0xFF)), trap, 0x4E75 };
         std::copy(std::begin(words), std::end(words), (GUEST<uint16_t> *)code);
+        ROMlib_destroy_blocks(ptr_to_longint(code), sizeof words, false);
         EM_A0 = a0;
         EM_A1 = a1;
         execute68K(ptr_to_longint(code));
