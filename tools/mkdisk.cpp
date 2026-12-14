@@ -3,6 +3,8 @@
  * and Finder information. The work is Executor::makeDisk (file/hostdisk.h),
  * which the browser front end shares. */
 
+#include "tool.h"
+
 #include <file/hostdisk.h>
 
 #include <cstdlib>
@@ -11,7 +13,9 @@
 #include <string>
 #include <vector>
 
-void cmdMkdisk(const std::vector<std::string> &args)
+namespace tool
+{
+void cmdMkdisk(const Args &args)
 {
     if(args.size() < 3)
     {
@@ -28,4 +32,5 @@ void cmdMkdisk(const std::vector<std::string> &args)
         std::cerr << "executor-tool: mkdisk: " << error.what() << "\n";
         std::exit(1);
     }
+}
 }

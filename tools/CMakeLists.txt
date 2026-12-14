@@ -1,4 +1,5 @@
-add_executable(executor-tool executor-tool.cpp mkdisk.cpp)
+add_executable(executor-tool executor-tool.cpp common.cpp files.cpp resources.cpp
+    disassemble.cpp mkdisk.cpp)
 
 target_link_libraries(executor-tool romlib mon mkvol hostdisk)
 
