@@ -142,7 +142,10 @@ back to IndexedDB when it is hidden or closed.
   for checking a game by eye; it is not a committed test.
 
 `executor-tool mkdisk IMAGE NAME FILE...` makes an HFS image from host files,
-resource forks and Finder information included.
+resource forks and Finder information included. `executor-tool install IMAGE
+NAME FLOPPY` makes one with a floppy's image installed on it, as the page's
+"Install on a hard disk" does (`wasmac_install_disk`): everything on the
+floppy, but its Finder desktop files, in a folder named like the floppy.
 
 ## Platform differences
 

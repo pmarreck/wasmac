@@ -61,4 +61,5 @@ void cmdDump(const Args &args);
 void cmdDis(const Args &args);
 void cmdDisRes(const Args &args);
 void cmdMkdisk(const Args &args);
+void cmdInstall(const Args &args);
 }

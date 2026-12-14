@@ -101,6 +101,10 @@ static void usage()
         "  mkdisk <image> <volume name> <file>...    make an HFS disk image\n"
         "                                   holding these files, with their\n"
         "                                   resource forks and Finder info\n"
+        "  install <image> <volume name> <floppy image>\n"
+        "                                   make an HFS disk image with the\n"
+        "                                   floppy installed in a folder named\n"
+        "                                   like it\n"
         "\n"
         "--lowmem names low-memory globals in address operands (cxmon's behavior;\n"
         "off by default because it also mislabels branch targets in a raw blob).\n"
@@ -180,6 +184,8 @@ int main(int argc, char **argv)
         cmdDisRes(args);
     else if(command == "mkdisk")
         cmdMkdisk(args);
+    else if(command == "install")
+        cmdInstall(args);
     else
     {
         std::cerr << "executor-tool: unknown command '" << command << "'\n";
