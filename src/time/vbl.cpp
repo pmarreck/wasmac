@@ -55,14 +55,12 @@ static TMTask vbltm;
 
 /* A Mac's vertical retrace interrupt calls the cursor task through the
    JCrsrTask vector each tick.  Executor tracks the cursor itself, so its
-   own task is a bare RTS and is skipped; a program may install another, as
-   A-10 Attack! does to move the pointer (it waits until its task has run). */
+   own task is a bare RTS; a program may install another, as A-10 Attack!
+   does to move the pointer (it waits until its task has run). */
 static void run_cursor_task()
 {
-    GUEST<uint16_t> *task = (GUEST<uint16_t> *)(ProcPtr)LM(JCrsrTask);
-    if(!task || *task == 0x4E75)
-        return;
-    execute68K(guest_cast<LONGINT>(LM(JCrsrTask)));
+    if(LM(JCrsrTask))
+        LM(JCrsrTask)();
 }
 
 #define VBUSY (1 << 6)

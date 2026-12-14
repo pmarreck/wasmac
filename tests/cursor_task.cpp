@@ -19,7 +19,7 @@ namespace
 class CursorTask : public testing::Test
 {
 protected:
-    GUEST<ProcPtr> saved;
+    GUEST<VoidUPP> saved;
     GUEST<int16_t> *calls;
     Ptr code;
 
@@ -46,7 +46,7 @@ protected:
 
 TEST_F(CursorTask, eachTickRunsTheInstalledTask)
 {
-    LM(JCrsrTask) = (ProcPtr)code;
+    LM(JCrsrTask) = (VoidUPP)code;
 
     ROMlib_tick_tasks(1);
     ROMlib_tick_tasks(1);

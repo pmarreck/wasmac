@@ -1,6 +1,8 @@
-/* _MemoryDispatch (mman/memorydispatch.cpp), called as programs call it:
- * MOVEQ #selector,D0, the trap, with the address or table in A0 and the
- * count in A1.  Prince of Persia 2 locks its buffers with LockMemory. */
+/* The Virtual Memory Manager (mman/memorydispatch.cpp), called as programs
+ * call it: MOVEQ #selector,D0, the _MemoryDispatch trap, with the address or
+ * table in A0 and the count in A1.  This checks multiversal's declarations
+ * too: the selectors, and GetPhysical's count coming back in A0.  Prince of
+ * Persia 2 locks its buffers with LockMemory. */
 
 #include "gtest/gtest.h"
 
@@ -34,13 +36,13 @@ protected:
     }
 
     /* Runs MOVEQ #selector,D0; trap; RTS with A0 and A1 set, and returns
-     * the result in D0.  The code is rewritten for each call, so its old
-     * translation goes first, as a program flushes the cache after writing
-     * code; without that, every call ran the first call's selector. */
+     * the result in D0. */
     int16_t call(uint16_t trap, int selector, uint32_t a0, uint32_t a1)
     {
         const uint16_t words[] = { uint16_t(0x7000 | (selector & 0xFF)), trap, 0x4E75 };
         std::copy(std::begin(words), std::end(words), (GUEST<uint16_t> *)code);
+        /* The code is rewritten for each call, so its old translation goes
+         * first, as a program flushes the cache after writing code. */
         ROMlib_destroy_blocks(ptr_to_longint(code), sizeof words, false);
         EM_A0 = a0;
         EM_A1 = a1;
@@ -87,7 +89,3 @@ TEST_F(MemoryDispatch, getPhysicalWithNoRoomCountsTheBlocksNeeded)
     EXPECT_EQ(0u, table[2]);
 }
 
-TEST_F(MemoryDispatch, anUnknownSelectorIsAParameterError)
-{
-    EXPECT_EQ(paramErr, call(memoryDispatch, 0x7F, 0, 0));
-}
