@@ -42,6 +42,8 @@ set(NATIVE_TEST_SOURCES
         diskimageapp.cpp
         # A floppy's image installed on a new hard disk (file/hostdisk.cpp).
         install_disk.cpp
+        # The HFS volumes mkvol formats, byte by byte.
+        mkvol.cpp
         # The old Sound Driver, driven through its mixer entry point.
         sound_legacy.cpp
         # SndPlayDoubleBuffer through the mixer and in pretend mode.
