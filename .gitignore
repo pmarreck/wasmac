@@ -17,3 +17,6 @@ compile_commands.json
 # Local application imports and compatibility fixtures
 /.local/
 /inbox/
+
+# session handoff docs (skill: handoff)
+HANDOFF*
