@@ -232,6 +232,16 @@ try {
     await page.cdp('DOM.setFileInputFiles', { nodeId, files: [resolve(path)] });
   };
 
+  // Browser has color resources. Choose the classic screen explicitly
+  // for the live depth switch below and the offline replay.
+  await page.evaluate(`document.querySelector('#disks .options[aria-label="Options for ${basename(disk)}"]').click()`);
+  await page.wait('document.getElementById("disk-dialog").open', 'disk options');
+  const suggested = await page.evaluate(`[...document.querySelectorAll('#disk-screen input:checked')].map(i => i.value)`);
+  check(suggested.join() === '8,640x480', 'the disk options suggest a color screen for Browser');
+  await page.evaluate(`document.querySelector('#disk-screen input[value="1"]').click();
+    document.querySelector('#disk-screen input[value="512x342"]').click();
+    document.getElementById('disk-dialog').close()`);
+
   // 3. Play.
   const drawn = await play(basename(disk));
   await capture('launched.png');
@@ -476,6 +486,7 @@ try {
         `a disk of three programs asks which to run: ${offered.join(', ')}`);
   await tap(`() => document.querySelector('#program-list .program[data-path="Game:Wasmac Tone"]')`, 'the tone program');
   const picked = await listen();
+  check((await screen()).width === 512, 'Tone stays classic on a disk with color programs');
   check(picked, `the program picked runs (the tone, not the first, Installer): ${JSON.stringify(
     await page.evaluate(`({ played: wasmac.audio.played, log: wasmac.state.log.slice(-3) })`))}`);
   await page.navigate(server.url);
@@ -483,6 +494,13 @@ try {
   const remembered = await tapAndListen(basename(appsDisk));
   const askedAgain = await page.evaluate(`document.getElementById('program-dialog').open`);
   check(remembered.heard && !askedAgain, `the next time, it runs without asking: ${JSON.stringify({ ...remembered.audio, askedAgain })}`);
+
+  await page.navigate(server.url);
+  await page.wait(`document.querySelector('#disks .play') !== null`, 'the shelf is back');
+  await page.evaluate(`wasmac.prefs.setProgram('${basename(appsDisk)}', 'Installer')`);
+  const automatic = await play(basename(appsDisk), 640);
+  check(automatic.height === 480 && await page.evaluate(`wasmac.state.log.some(line => line.includes('--bpp 8'))`),
+        'selecting Browser on the same disk starts it at 640 x 480 with 256 colors');
 
   // 7. A larger color screen, from the address.
   await page.navigate(`${server.url}?screen=640x480&depth=8`);

@@ -216,11 +216,17 @@ async function showDiskOptions(name) {
   $('install-disk').hidden = !(disk && installable(bytes, disk.volumeName));
   const apps = bytes ? applications(bytes) : [];
   $('disk-program').hidden = apps.length < 2;
+  const showScreen = (path) => {
+    prefs.suggestScreen(name, apps.length === 1 ? apps[0] : apps.find((a) => a.path === path));
+    renderScreenChoice($('disk-screen'), prefs, name, {
+      note: 'Wasmac suggests a screen from the program’s resources. Your choice applies to the whole disk.',
+    });
+  };
   if (apps.length > 1)
-    renderProgramChoice($('disk-program'), prefs, name, apps, { note: 'The one that runs when you play this disk.' });
-  renderScreenChoice($('disk-screen'), prefs, name, {
-    note: 'Black and white at 512 × 342 suits games for the first Macintoshes; color games made for the Macintosh II want 256 colors at 640 × 480.',
-  });
+    renderProgramChoice($('disk-program'), prefs, name, apps, {
+      note: 'The one that runs when you play this disk.', on: showScreen,
+    });
+  showScreen(prefs.program(name, apps));
   $('disk-dialog').showModal();
 }
 
@@ -316,6 +322,7 @@ async function play(name) {
     if (!app) return;
     prefs.setProgram(name, app);
   }
+  prefs.suggestScreen(name, app ? apps.find((a) => a.path === app) : apps[0]);
   library.hidden = true;
   stage.hidden = false;
   state.phase = 'playing';

@@ -104,13 +104,13 @@ export function programPlace(app) {
 }
 
 // Which of the programs on `disk` (web/volume.mjs's applications) to run.
-export function renderProgramChoice(container, prefs, disk, applications, { note } = {}) {
+export function renderProgramChoice(container, prefs, disk, applications, { note, on } = {}) {
   container.replaceChildren(choice({
     legend: 'Program',
     value: prefs.program(disk, applications),
     options: applications.map((app) => ({ value: app.path, label: app.name, hint: programPlace(app) })),
     note,
-    change: (path) => prefs.setProgram(disk, path),
+    change: (path) => { prefs.setProgram(disk, path); on?.(path); },
   }));
 }
 

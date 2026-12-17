@@ -61,9 +61,11 @@ Each disk on the shelf is drawn as a floppy with a typed label; "Add a disk"
 is the blank one, and disks a server offers wait in their sleeves under "On
 this server". A floppy's options choose its colors, the 68K Mac's (black and
 white, 16 colors, 256 colors or thousands), and its screen size (512 x 342,
-as the first Macintoshes had, 640 x 480, 800 x 600 or 1024 x 768); black and
-white at 512 x 342 until chosen, and color games of the Macintosh II era
-want 256 colors at 640 x 480. The options also export the disk, with the
+as the first Macintoshes had, 640 x 480, 800 x 600 or 1024 x 768). Before
+you choose, Wasmac looks for color resources in the selected application.
+If it finds them it starts at 640 x 480 with 256 colors. Otherwise it starts
+at 512 x 342 in black and white. A screen you choose applies to every program
+on that disk. The options also export the disk, with the
 games saved on it, and remove it from the device. A disk no larger than a
 floppy (1440K), which may be a player's image of an original floppy, can
 also be installed on a hard disk, for a game that refuses to run from its

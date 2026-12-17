@@ -116,3 +116,25 @@ test('the Command key starts as the host\'s and keeps what is chosen', () => {
   assert.throws(() => { prefs.commandKey = 'shift'; });
   assert.equal(createPrefs(storage({ 'wasmac.command': 'nonsense' }), { commandKey: 'meta' }).commandKey, 'meta');
 });
+
+test('automatic screens follow the program until the player chooses a screen', () => {
+  const s = storage();
+  const prefs = createPrefs(s);
+  const color = { color: true };
+  const classic = { screen: { width: 512, height: 342 }, depth: 1 };
+  const macII = { screen: { width: 640, height: 480 }, depth: 8 };
+  prefs.suggestScreen('Game', color);
+  assert.deepEqual(screenFor(prefs, 'Game'), macII);
+  assert.deepEqual(screenFor(prefs, 'Game', '?screen=512x342&depth=1'), classic);
+  prefs.suggestScreen('Game', {});
+  assert.deepEqual(screenFor(prefs, 'Game'), classic);
+  prefs.copyScreen('Game', 'HD');
+  prefs.suggestScreen('HD', color);
+  assert.deepEqual(screenFor(prefs, 'HD'), macII);
+  assert.equal(s.items.has('wasmac.screens'), false);
+  prefs.setSize('HD', '800x600');
+  assert.deepEqual(createPrefs(s).screen('HD'), { width: 800, height: 600, depth: 8 });
+  prefs.setDepth('Game', 1);
+  prefs.suggestScreen('Game', color);
+  assert.deepEqual(screenFor(prefs, 'Game'), classic);
+});

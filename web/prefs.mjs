@@ -49,14 +49,17 @@ export function createPrefs(storage, { commandKey: hostCommandKey = 'alt' } = {}
     }
   };
   const screens = () => perDisk(KEYS.screens);
+  const colorDisks = new Set();
   // {depth, size} as kept for `disk`, earlier choices read as what they
   // stood for, anything else as the default.
   const chosenScreen = (disk) => {
-    const kept = Object.hasOwn(screens(), disk) ? screens()[disk] : null;
+    const fallback = colorDisks.has(disk) ? EARLIER.color : DEFAULT_SCREEN;
+    const all = screens();
+    const kept = Object.hasOwn(all, disk) ? all[disk] : null;
     const earlier = typeof kept === 'string' && Object.hasOwn(EARLIER, kept) ? EARLIER[kept] : null;
     const value = earlier ?? (kept && typeof kept === 'object' ? kept : {});
-    return { depth: depthOf(value.depth) ? value.depth : DEFAULT_SCREEN.depth,
-             size: sizeOf(value.size) ? value.size : DEFAULT_SCREEN.size };
+    return { depth: depthOf(value.depth) ? value.depth : fallback.depth,
+             size: sizeOf(value.size) ? value.size : fallback.size };
   };
   const choose = (disk, screen) => {
     const all = screens();
@@ -83,8 +86,12 @@ export function createPrefs(storage, { commandKey: hostCommandKey = 'alt' } = {}
       if (!KEYPADS.includes(pad)) throw new Error(`no key pad ${pad}`);
       write(KEYS.keypad, pad);
     },
-    // The screen `disk` plays on, {width, height, depth}: black and white
-    // at 512 x 342 unless chosen.
+    // A suggestion belongs to the selected application. Only an explicit
+    // choice persists across programs or transfers to an installed disk.
+    suggestScreen(disk, app) {
+      if (app?.color) colorDisks.add(disk);
+      else colorDisks.delete(disk);
+    },
     screen(disk) {
       const { depth, size } = chosenScreen(disk);
       const { width, height } = sizeOf(size);
@@ -101,7 +108,7 @@ export function createPrefs(storage, { commandKey: hostCommandKey = 'alt' } = {}
     // Gives `to` the screen chosen for `from`, as for a disk installed
     // from it.
     copyScreen(from, to) {
-      choose(to, chosenScreen(from));
+      if (Object.hasOwn(screens(), from)) choose(to, chosenScreen(from));
     },
     // The program chosen to run from `disk` (its path on the disk), if it
     // is still among `applications` (web/volume.mjs); else null.
@@ -116,6 +123,7 @@ export function createPrefs(storage, { commandKey: hostCommandKey = 'alt' } = {}
     },
     // Drops what was set for a disk that is gone.
     forget(disk) {
+      colorDisks.delete(disk);
       for (const key of [KEYS.screens, KEYS.programs]) {
         const all = perDisk(key);
         delete all[disk];
