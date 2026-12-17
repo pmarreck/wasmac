@@ -159,3 +159,68 @@ with the paddle's position in each.
   (it updates the mouse location once a tick); whether the original's delay
   is the same needs a recording of the real machine.
 - A display adds up to a frame (16.7 ms at 60 Hz) after the paint.
+
+## Mac Plus comparison, 2026-12-17
+
+During play against Eneg, Wasmac showed 30 changes per second and the
+30 fps camera recording showed about 29. The clearest difference came
+after a miss. The puck stayed at the bottom of the screen for a median
+of 0.79 seconds in Wasmac and 1.12 seconds in the recording.
+
+The reference is [graffititigger's 1987 Macintosh Plus recording,
+starting at 6:04](https://www.youtube.com/watch?v=J9QkKgXvZlw&t=364s).
+It shows Shufflepuck Café, the Eneg table and the scoring sequence. The
+menu clock advances from 10:05:29 at 0:10 to 10:11:04 at 5:45, consistent
+with real time. The exact build and machine configuration are unverified.
+The [other Mac Plus recording](https://www.youtube.com/watch?v=kx8NAiM-NPY)
+shows Air Hockey with a different playfield, so I excluded it.
+
+### Active rally
+
+I decoded the first recording at 640 × 360 in grayscale. In the 135 frame
+intervals starting at 6:04, 131 showed at least ten pixels changing by
+more than 90 gray levels in the play area (x 130–554, y 126–324). That
+gives 29.1 visible changes per second. Raising the pixel count threshold
+to 60 gives 28.2. A camera can blend positions, repeat frames or pick up
+CRT flicker. This is a check on the scale of motion. It cannot establish
+the Mac's exact drawing rate or the speed of a particular shot.
+
+I ran the player's v1.0 disk twice in headless Chromium with the automatic
+classic screen, using scripts/chromium-play.mjs. Choose Eneg at (160,195)
+at 16 s. Start measuring at 20 s. Starting at 21 s, every six seconds,
+move the pointer as follows.
+
+| Offset (s) | x | y |
+|---|---|---|
+| 0 | 256 | 330 |
+| 0.30 | 256 | 240 |
+| 0.43 | 256 | 130 |
+| 0.55 | 256 | 20 |
+| 0.80 | 485 | 320 |
+
+At each yield with a changed frame serial, sample every other row and
+column in the guest frame and timestamp it with performance.now(). From
+1.70 to 5.033 seconds into each measurement, all 99 intervals changed
+at least ten samples in rows 114 through 328. Elapsed times were 3.301
+and 3.296 seconds. The browser was presenting moving play at 30 Hz.
+
+### Miss and reset
+
+I measured from the puck first protruding below the bottom edge of the
+table until it withdrew. These events can be compared without matching
+the player's strokes. In the recording, count more than 65 pixels brighter
+than 140 in x 110–569, y 320–329. In the browser, count more than 20
+white samples on even rows 332–340 across the screen. The end is the
+first frame below the threshold. Exclude a final incomplete point.
+
+| Source | Start and end pairs | Median |
+|---|---|---|
+| Mac Plus, video frames from 6:04 at 30 fps | 136–164, 265–300, 414–447, 569–603 | 1.12 s |
+| Wasmac run 1, ms | 5120–5902, 10901–11701, 14417–15220, 18487–19269, 26470–27253 | 0.78 s |
+| Wasmac run 2, ms | 5169–5969, 9168–9953, 14684–15488, 19084–19885, 29168–29919 | 0.80 s |
+
+The recording's shortest hold was 0.93 s. Wasmac's longest was 0.804 s.
+The two screen regions differ slightly and the camera resolves only
+33 ms per frame. These samples warrant investigating the break animation
+and its sound timing before changing the emulator clock. No speed
+adjustment was made.
